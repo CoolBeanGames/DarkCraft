@@ -16,3 +16,5 @@ Inventory Release `966f056` used the same warmed 1080p protocol. Overworld measu
 Terrain Release `13e9306` measured 722 FPS, 1.28 / 1.82 / 2.51 ms at p50 / p95 / p99, and 124 MiB at 1080p with 64 fresh columns. The terrain and benchmark lighting differ from the previous warmed sample, which recorded 1.34 ms p99. Growing terrain complexity needs a cold streaming and reference Acer comparison.
 
 Reach Release `31d0ac6` measured 872 FPS, 1.13 / 1.29 / 1.43 ms at p50 / p95 / p99, and 109 MiB at 1080p with 64 resident columns. The distant-light pixel checks run after the timing sample. Cold streaming and the Acer remain unmeasured.
+
+Lighting Release `d8cb57e`, 1080p on the development host. The fixed lab camera benchmark measured p99 of 1.26, 1.72 and 1.72 ms for zero, one and two bounces. Separately, eight room mesh rebuilds averaged 8.89, 10.97 and 13.45 ms. Single-run overworld p99 was 1.96, 2.10 and 1.50 ms respectively. These desktop results leave the laptop and continuous streaming unmeasured.
