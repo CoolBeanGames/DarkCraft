@@ -15,6 +15,7 @@
 #include "stations.hpp"
 #include "combat.hpp"
 #include "game_audio.hpp"
+#include "gamepad.hpp"
 #include "livestock.hpp"
 
 #include <algorithm>
@@ -202,11 +203,12 @@ struct Input {
     std::optional<SessionExit> exit;
     bool captured = false, detailed = true, dig = false, miningHeld = false, place = false, capture = false;
     unsigned bugCaptures = 0;
-    bool miningInterrupted = false;
+    bool miningInterrupted = false, padMining=false, padUsing=false, padSprint=false;
     int selected = 0, wheelDelta = 0;
     bool flashlight = true, inventoryOpen = false, recapture = false, endMenu = false;
     std::vector<MenuClick> menuClicks;
     POINT center{};
+    PadStick cursorRemainder{};
     PausePage pause = PausePage::closed;
     std::optional<POINT> pauseClick;
     GraphicsOptions graphics{DARKCRAFT_BOUNCES + 1, 0};
@@ -302,6 +304,129 @@ void applyPauseClick(HWND window, int width, int height) {
     }
 }
 
+void jumpPressed() {
+    const auto now=Clock::now();
+    if(now-input.lastJumpPress<std::chrono::milliseconds(330)) {
+        input.flyToggle=true;
+        input.lastJumpPress={};
+    } else input.lastJumpPress=now;
+}
+
+void controllerMenu(HWND window,const PadState& pad,int width,int height,float seconds) {
+    POINT pointer{};
+    GetCursorPos(&pointer);
+    ScreenToClient(window,&pointer);
+    const float dx=pad.move.x+float(pad.held(padRight))-float(pad.held(padLeft));
+    const float dy=-pad.move.y+float(pad.held(padDown))-float(pad.held(padUp));
+    if(dx!=0 || dy!=0) {
+        const bool outside=pointer.x<0 || pointer.y<0 || pointer.x>=width || pointer.y>=height;
+        if(outside) pointer=POINT{width/2,height/2};
+        const auto delta=[&](float value,float& remainder) {
+            const auto total=value*600.f*seconds+remainder;
+            const auto whole=long(total);
+            remainder=total-whole;
+            return whole;
+        };
+        pointer.x=std::clamp(pointer.x+delta(dx,input.cursorRemainder.x),0L,long(width-1));
+        pointer.y=std::clamp(pointer.y+delta(dy,input.cursorRemainder.y),0L,long(height-1));
+        auto screen=pointer;
+        ClientToScreen(window,&screen);
+        SetCursorPos(screen.x,screen.y);
+    }
+    if(input.pause!=PausePage::closed) {
+        if(pad.pressed(padA)) input.pauseClick=pointer;
+        return;
+    }
+    const auto menu=[&](MenuButton b){input.menuClicks.push_back({b,int(pointer.x),int(pointer.y)});};
+    if(pad.pressed(padA)) menu(MenuButton::leftDown);
+    else if(pad.held(padA) && (dx!=0 || dy!=0)) menu(MenuButton::leftMove);
+    if(pad.released(padA)) menu(MenuButton::leftUp);
+    if(pad.pressed(padX)) menu(MenuButton::rightDown);
+    else if(pad.held(padX) && (dx!=0 || dy!=0)) menu(MenuButton::rightMove);
+    if(pad.released(padX)) menu(MenuButton::rightUp);
+    if(pad.pressed(padY)) menu(MenuButton::quickMove);
+}
+
+void applyController(HWND window,const PadState& pad,Player& player,int width,int height,float seconds) {
+    if(!pad.connected) {
+        if(input.padMining) input.miningInterrupted=true;
+        if(input.padUsing) player.bowCharge=0;
+        input.padMining=input.padUsing=input.padSprint=false;
+        if(input.inventoryOpen && (pad.released(padA) || pad.released(padX)))
+            input.menuClicks.push_back({MenuButton::cancel,0,0});
+        return;
+    }
+    if(input.dead) {
+        if(pad.pressed(padA)) input.respawnPressed=true;
+        return;
+    }
+    const bool menuWasOpen=input.inventoryOpen || input.pause!=PausePage::closed;
+    if(pad.pressed(padStart) || (pad.pressed(padB) && menuWasOpen)) {
+        if(input.inventoryOpen) toggleInventory(window);
+        else pauseBack(window);
+    } else if(!menuWasOpen && pad.pressed(padY)) {
+        toggleInventory(window);
+    }
+    const bool menuOpen=input.inventoryOpen || input.pause!=PausePage::closed;
+    if(menuOpen || menuWasOpen) {
+        if(input.padMining) input.miningInterrupted=true;
+        input.padMining=input.padUsing=input.padSprint=false;
+        player.bowCharge=0;
+        if(menuOpen && menuWasOpen) controllerMenu(window,pad,width,height,seconds);
+        return;
+    }
+    if(pad.pressed(padA)) jumpPressed();
+    if(pad.pressed(padLeftStick)) input.padSprint=!input.padSprint;
+    if(pad.move.y<=.05f) input.padSprint=false;
+    if(pad.pressed(padUp)) input.flashlight=!input.flashlight;
+    input.selected=(input.selected+int(pad.pressed(padRB))-int(pad.pressed(padLB))+Hotbar::slots)%Hotbar::slots;
+    if(pad.pressed(padDown)) {
+        player.inventory.hotbar.select(input.selected);
+        const auto held=player.inventory.hotbar.selectedStack();
+        if(held.count && player.drops.spawn({held.item,1,held.wear},player.feet+Vec3{0,.25,0},true) && !player.creative)
+            player.inventory.hotbar.consume();
+    }
+    if(pad.mine && !pad.priorMine) input.dig=true;
+    if(!pad.mine && pad.priorMine && input.padMining) {
+        input.digRelease=true;
+        input.miningInterrupted=true;
+    }
+    if(pad.use && !pad.priorUse) {input.place=true;input.forcePlace=false;}
+    if(!pad.use && pad.priorUse && input.padUsing) input.bowRelease=true;
+    input.padMining=pad.mine && (input.padMining || !pad.priorMine);
+    input.padUsing=pad.use && (input.padUsing || !pad.priorUse);
+    player.yaw=std::remainder(player.yaw-pad.look.x*210.f*seconds,360.f);
+    player.pitch=std::clamp(player.pitch+pad.look.y*155.f*seconds,-89.f,89.f);
+}
+
+void verifyControllerWindow(HWND window) {
+    const auto saved=input;
+    Player sample;
+    const auto action=[&](PadState pad) {applyController(window,pad,sample,1920,1080,.016f);};
+    const auto idle=padStick(1530,-1000,7849), full=padStick(-32768,32767,7849);
+    if(idle.x || idle.y || std::abs(std::hypot(full.x,full.y)-1.f)>.001f ||
+       Gamepad::trigger(29,false) || !Gamepad::trigger(29,true))
+        throw std::runtime_error("Controller deadzone, range or trigger threshold failed.");
+    action({.look={1,1},.buttons=padRB,.connected=true});
+    if(sample.yaw>=0 || sample.pitch<=0 || input.selected!=(saved.selected+1)%Hotbar::slots)
+        throw std::runtime_error("Controller look or next hotbar slot failed.");
+    action({.mine=true,.use=true,.connected=true});
+    if(!input.dig || !input.place || !input.padMining || !input.padUsing)
+        throw std::runtime_error("Controller triggers did not reach world actions.");
+    action({.priorMine=true,.priorUse=true,.connected=true});
+    if(!input.digRelease || !input.bowRelease || input.padMining || input.padUsing)
+        throw std::runtime_error("Controller trigger release failed.");
+    action({.buttons=padY,.connected=true});
+    if(!input.inventoryOpen) throw std::runtime_error("Controller inventory did not open.");
+    action({.buttons=padB,.connected=true});
+    if(input.inventoryOpen) throw std::runtime_error("Controller inventory did not close.");
+    action({.buttons=padStart,.connected=true});
+    if(input.pause!=PausePage::pause) throw std::runtime_error("Controller pause did not open.");
+    action({.buttons=padB,.connected=true});
+    if(input.pause!=PausePage::closed) throw std::runtime_error("Controller pause did not close.");
+    input=saved;
+}
+
 LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     switch (message) {
     case WM_CLOSE: PostQuitMessage(0); return 0;
@@ -385,13 +510,8 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             if (wparam == VK_RETURN) input.respawnPressed = true;
             return 0;
         }
-        if (wparam == VK_SPACE && input.captured && !input.inventoryOpen && input.pause == PausePage::closed) {
-            const auto now = Clock::now();
-            if (now - input.lastJumpPress < std::chrono::milliseconds(330)) {
-                input.flyToggle = true;
-                input.lastJumpPress = {};
-            } else input.lastJumpPress = now;
-        }
+        if (wparam == VK_SPACE && input.captured && !input.inventoryOpen && input.pause == PausePage::closed)
+            jumpPressed();
         if (wparam == VK_ESCAPE && !input.inventoryOpen) {
             pauseBack(window);
             return 0;
@@ -749,7 +869,7 @@ void updateFurnaces(World& world, SceneRenderer& renderer, Player& player, float
 void updateMiningProgress(const World& world, Player& player, std::string& notice) {
     const bool interrupted=std::exchange(input.miningInterrupted,false);
     if (player.mining) {
-        const auto hit = input.miningHeld && !interrupted && !input.inventoryOpen &&
+        const auto hit = (input.miningHeld || input.padMining) && !interrupted && !input.inventoryOpen &&
             !input.dead && input.pause==PausePage::closed
             ? world.trace(player.eye(),player.direction(),miningReach,false,true) : std::nullopt;
         if (!hit || hit->block!=player.mining->target || world.get(hit->block)!=player.mining->material ||
@@ -1756,7 +1876,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
     if (benchmark && !canClearBlock()) throw std::runtime_error("Jump could not clear a full block.");
     Window window;
     window.open(instance, benchmark);
-    if (benchmark) verifyInventoryWindow(window.handle);
+    if (benchmark) {verifyInventoryWindow(window.handle);verifyControllerWindow(window.handle);}
     std::filesystem::path root;
     std::optional<WorldLock> saveLock;
     if (!interior) {
@@ -1968,6 +2088,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         notice=dimension==Dimension::sorrow?"The Sorrow":"Overworld";
         return true;
     };
+    Gamepad gamepad;
     for (;;) {
         MSG message{};
         while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
@@ -1986,15 +2107,17 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             continue;
         }
 
+        const auto now = Clock::now();
+        const float elapsed = std::chrono::duration<float>(now - prior).count();
+        prior = now;
+        const auto pad=benchmark?PadState{}:gamepad.poll(GetForegroundWindow()==window.handle);
+        if(!benchmark) applyController(window.handle,pad,player,width,height,std::clamp(elapsed,0.f,.05f));
         applyPauseClick(window.handle, width, height);
         if (input.exit) return closeSession(*input.exit);
         applyCreativeToggle(window.handle,player,notice);
         updateMiningProgress(world,player,notice);
         if (gameAudio) gameAudio->pause(input.pause!=PausePage::closed);
         renderer.setLighting(world, input.graphics.lighting);
-        const auto now = Clock::now();
-        const float elapsed = std::chrono::duration<float>(now - prior).count();
-        prior = now;
         if (input.dayTest && input.pause == PausePage::closed) input.daySeconds += std::min(elapsed, .1f);
         const float daylight = dimension==Dimension::overworld && input.dayTest
             ? std::clamp(std::cos(input.daySeconds * (.0314159f)) * 1.45f + .12f, 0.f, 1.f) : 0.f;
@@ -2026,15 +2149,23 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                 player.airborne = false;
                 player.verticalSpeed = 0;
             }
+            const bool gamepadPlaying=pad.connected && !input.inventoryOpen;
+            if(gamepadPlaying) {
+                forward=std::clamp(forward+pad.move.y,-1.f,1.f);
+                sideways=std::clamp(sideways+pad.move.x,-1.f,1.f);
+            }
+            const bool jump=(input.captured && pressed(VK_SPACE)) || (gamepadPlaying && pad.held(padA));
+            const bool sprint=(input.captured && pressed(VK_SHIFT)) || (gamepadPlaying && input.padSprint);
+            const bool descend=(input.captured && pressed(VK_CONTROL)) || (gamepadPlaying && pad.held(padRightStick));
+            if(player.sleeping && (forward||sideways||jump)) player.sleeping=false;
             const float priorHealth=player.health;
             const auto priorEnemyHealth=player.combat.health;
             const auto priorDrops=player.drops.entries().size();
             const auto priorFeet=player.feet;
             accumulator += std::min(elapsed, .1f);
             while (accumulator >= step) {
-                player.move(world, forward, sideways, input.captured && !input.inventoryOpen && pressed(VK_SPACE),
-                            input.captured && !input.inventoryOpen && pressed(VK_SHIFT), input.graphics.autoJump,
-                            input.captured && !input.inventoryOpen && pressed(VK_CONTROL));
+                player.move(world, forward, sideways, !input.inventoryOpen && jump,
+                            !input.inventoryOpen && sprint, input.graphics.autoJump, !input.inventoryOpen && descend);
                 player.drops.tick(world, player.feet, player.inventory, step);
                 tickArrows(world,player,step);
                 accumulator -= step;
@@ -2044,7 +2175,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             if (footstep<=0 && !player.flying && !player.airborne &&
                 std::hypot(priorFeet.x-player.feet.x,priorFeet.z-player.feet.z)>.005) {
                 play(footstepSound(world,player.feet));
-                footstep=pressed(VK_SHIFT) ? .29f : .44f;
+                footstep=sprint ? .29f : .44f;
             }
             if(!player.overflow.empty()) {
                 auto pending=player.overflow.begin();
@@ -2056,7 +2187,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             }
             player.inventory.hotbar.select(input.selected);
             miningCooldown = std::max(0.f, miningCooldown - elapsed);
-            if (!input.inventoryOpen && (player.creative ? std::exchange(input.digRelease,false) : (input.dig || (input.miningHeld && miningCooldown == 0)))) {
+            if (!input.inventoryOpen && (player.creative ? std::exchange(input.digRelease,false) : (input.dig || ((input.miningHeld || input.padMining) && miningCooldown == 0)))) {
                 if (input.dig || player.swing<.11f) play(Sound::swing);
                 const auto tool=player.inventory.hotbar.selectedStack().item;
                 const auto aim=player.direction();
@@ -2089,7 +2220,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                 else if(held==Item::bow) player.bowCharge=.001f;
                 else edit(world,renderer,player,false,notice);
             }
-            if(held==Item::bow && player.bowCharge>0 && !input.inventoryOpen && input.rightHeld)
+            if(held==Item::bow && player.bowCharge>0 && !input.inventoryOpen && (input.rightHeld || input.padUsing))
                 player.bowCharge=std::min(1.f,player.bowCharge+elapsed);
             if (std::exchange(input.bowRelease,false) || held!=Item::bow) {
                 if(held==Item::bow && player.bowCharge>=.16f && (player.creative || consumeArrow(player.inventory))) {

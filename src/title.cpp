@@ -1,4 +1,5 @@
 #include "title.hpp"
+#include "gamepad.hpp"
 #include "world.hpp"
 
 #include <algorithm>
@@ -320,22 +321,41 @@ std::optional<WorldChoice> chooseWorld(HINSTANCE instance,const std::filesystem:
             throw std::runtime_error("Deleted world remains visible.");
         return std::nullopt;
     }
+    const auto accept=[&] {
+        const auto action=GetDlgCtrlID(GetFocus());
+        SendMessageW(state.window,WM_COMMAND,
+            action>=Title::start && action<Title::listId ? action : GetDlgCtrlID(state.primary),0);
+    };
+    const auto back=[&] {
+        if(state.page==Title::home) state.done=true;
+        else SendMessageW(state.window,WM_COMMAND,Title::back,0);
+    };
+    Gamepad gamepad;
+    constexpr UINT_PTR gamepadTimer=1;
+    SetTimer(state.window,gamepadTimer,16,nullptr);
     MSG message{};
     while(!state.done && GetMessageW(&message,nullptr,0,0)>0) {
-        if(message.message==WM_KEYDOWN && message.wParam==VK_RETURN) {
-            const auto focus=GetFocus();
-            const auto action=GetDlgCtrlID(focus);
-            if(action>=Title::start && action<Title::listId)
-                SendMessageW(state.window,WM_COMMAND,action,0);
-            else SendMessageW(state.window,WM_COMMAND,GetDlgCtrlID(state.primary),0);
-        } else if(message.message==WM_KEYDOWN && message.wParam==VK_ESCAPE) {
-            if(state.page==Title::home) state.done=true;
-            else SendMessageW(state.window,WM_COMMAND,Title::back,0);
-        } else if(!IsDialogMessageW(state.window,&message)) {
+        if(message.message==WM_TIMER && message.hwnd==state.window && message.wParam==gamepadTimer) {
+            const auto pad=gamepad.poll(GetForegroundWindow()==state.window);
+            if(pad.pressed(padB)) back();
+            else if(pad.pressed(padA) || pad.pressed(padStart)) accept();
+            else if(pad.pressed(padLeft) || pad.pressed(padRight) || pad.pressed(padUp) || pad.pressed(padDown)) {
+                const auto focus=GetFocus();
+                if(state.page==Title::worlds && focus==state.list && (pad.pressed(padDown) || pad.pressed(padUp))) {
+                    const auto key=pad.pressed(padUp)?VK_UP:VK_DOWN;
+                    SendMessageW(focus,WM_KEYDOWN,key,0);
+                } else if(const auto next=GetNextDlgTabItem(state.window,focus,pad.pressed(padLeft)||pad.pressed(padUp))) {
+                    SetFocus(next);
+                }
+            }
+        } else if(message.message==WM_KEYDOWN && message.wParam==VK_RETURN) accept();
+        else if(message.message==WM_KEYDOWN && message.wParam==VK_ESCAPE) back();
+        else if(!IsDialogMessageW(state.window,&message)) {
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
     }
+    KillTimer(state.window,gamepadTimer);
     return state.result;
 }
 }

@@ -17,8 +17,8 @@ target_include_directories(voxel PUBLIC src)
 target_compile_features(voxel PUBLIC cxx_std_20)
 
 if(WIN32)
-    add_executable(DarkCraft WIN32 src/main.cpp src/render.cpp src/bugs.cpp src/game_audio.cpp src/title.cpp)
-    target_link_libraries(DarkCraft PRIVATE voxel opengl32 gdiplus psapi shell32 xaudio2)
+    add_executable(DarkCraft WIN32 src/main.cpp src/render.cpp src/bugs.cpp src/game_audio.cpp src/title.cpp src/gamepad.cpp)
+    target_link_libraries(DarkCraft PRIVATE voxel opengl32 gdiplus psapi shell32 xaudio2 xinput)
     set(DARKCRAFT_BUILD "local" CACHE STRING "Source revision or build identifier")
     target_compile_definitions(DarkCraft PRIVATE DARKCRAFT_BUILD="${DARKCRAFT_BUILD}" DARKCRAFT_BOUNCES=${DARKCRAFT_BOUNCES})
     add_custom_command(TARGET DarkCraft POST_BUILD

@@ -126,3 +126,9 @@ Left drag on an already held stack commits equal shares to compatible slots on r
 ## Granular cave stability
 
 Chunk activation resumes straight gravity. Ordinary edits can also wake diagonal slides when both the side cell and landing cell are empty. Settling grains wake vertical dependents and continue their own fall without starting diagonal slides in neighboring deposits. A supported vertical stack reserves destinations from the bottom up and moves at most one voxel per 150 ms tick within the existing move budget.
+
+## Windows controller input
+
+src/gamepad.hpp and src/gamepad.cpp poll the first available Windows XInput slot and normalize sticks with radial deadzones. Trigger hysteresis preserves stable press and release edges. Gamepad buttons already held on reconnect or focus return must be released before firing a new action. Gameplay combines pad axes with the existing movement path and routes trigger actions through the regular interaction and mining logic. Inventory and pause use the shared menu actions and layouts. The title polls separately to move Win32 focus. Text entry remains keyboard-based.
+
+The tagged Sorrow laptop playtest and separate controller preview use independent build directories. Synthetic input is covered by the Windows benchmark fixture. Physical controller verification is pending.
