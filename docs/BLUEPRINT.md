@@ -52,7 +52,7 @@ src/combat.hpp owns tool speed, tier gates, melee hits and fall damage. Tool com
 
 Player save v4 persists tool wear, bed spawn and directional hoppers, and loads v1 through v3. Chest destruction and death scatter stacks. Tab opens inventory; left-click deposits a full carried stack, right-click or drag deposits one, and Shift-click uses the open station or moves between hotbar and storage. Hoppers insert smeltable input above the furnace, load fuel at its fixed rear and pull output below. New veins only generate in newly discovered columns.
 
-The game exports canonical block and item IDs, metadata and 32-pixel runtime icons to assets/catalog. Future external tooling should read stable IDs and relative PNG paths. The external catalog must be regenerated with each content change.
+The game exports canonical block and item IDs, metadata and 96 × 64 atlases with six 32 × 32 faces to assets/catalog. Future external tooling should read stable IDs and relative PNG paths. The external catalog must be regenerated with each content change.
 
 ## Fluids and ecology
 
@@ -66,6 +66,19 @@ src/game_audio.* plays game-owned WAV assets through XAudio2. The drone and near
 
 ## Title screen and world sessions
 
-src/title.* owns the Windows title and world picker. The original overworld-7241 folder appears as Overworld. New worlds reserve independent save directories and atomically publish a UTF-8 name and unsigned 32-bit seed in world.txt. The game uses that seed for terrain, spawn, biome labels and bug reports. Sibling lock files exclude simultaneous sessions and deletion. Confirmed deletion moves the save to the adjacent deleted-worlds folder. Quit to title and Quit to Windows both flush the active world and player before releasing the session.
+src/title.* owns the Windows title and world picker. The original overworld-7241 folder appears as Overworld. New worlds reserve independent save directories and atomically publish a UTF-8 name and unsigned 32-bit seed in world.txt. A word seed hashes its UTF-8 bytes and the original text is kept for display. The game uses that seed for terrain, spawn, biome labels and bug reports. Sibling lock files exclude simultaneous sessions and deletion. Confirmed deletion moves the save to the adjacent deleted-worlds folder. Quit to title and Quit to Windows both flush the active world and player before releasing the session.
 
 Mining in src/main.cpp tracks partial progress on the active player and target only. The damage rate is 75% of the previous rate. Release, aim change, tool change and menus cancel the stroke. The persistent block-state API still stores independent damage and stress.
+
+
+## Material simulation and spawn
+
+Sand, wet sand, gravel and fluids advance on the shared 150 ms block tick. A grain stages one downward or downward-diagonal move when the target cell is empty. Loose pickups try horizontal displacement, then upward displacement, when a block occupies their cell. Liquids expose only the part of a face above the neighboring surface, and full-strength or stacked liquid fills the whole cell. The walking, swimming and mob motion integrators are separate from block updates. Ordinary fire expires after about 16 seconds of active ticks; burning coal stays lit. Enemy mobs and livestock take lava and fire damage as well as fall damage.
+
+Fresh chunks use seed-dependent springs away from the spawn area. Candidate starts are checked for short walkable approaches in multiple directions. Previously saved chunks still take precedence. A new bed reserves two supported, unobstructed cells and combines oriented foot and head halves with half-block collision.
+
+## Six-face assets
+
+Keep every texture file at 96 × 64 pixels with six 32 × 32 panels. From top left across the first row, use front (−Z), top (+Y), back (+Z). The second row is bottom (−Y), left (−X), right (+X). Furnaces use a mouth on the front and smaller ports above and at the rear. The catalog uses schema 2 and exposes the original atlas paths. The current monster, sheep and cow read their placeholder atlas from assets/entities. Each placeholder model applies that atlas to the geometry; a future entity model can use a layer of part-specific UV mapping when final art is supplied.
+
+Mining uses transient crack stages at 25%, 50% and 75%. Tool slots show remaining uses. Shift-click commits the entire transfer only if all of it fits. F1 saves the scene first, then opens a game-owned note dialog whose optional text is encoded in the local JSON report.

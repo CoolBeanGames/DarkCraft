@@ -22,8 +22,8 @@ Each prompt is a separate agent assignment. Use independent worktrees and keep s
 
 ## Read-only content browser
 
-> Work on DarkCraft at https://github.com/CoolBeanGames/DarkCraft. Make an isolated worktree on codex/content-browser from 17af6bc on origin/codex/first-playable. Verify the exact base SHA and read AGENTS.md, docs/BLUEPRINT.md and the voxel-game-dev skill.
+> Work on DarkCraft at https://github.com/CoolBeanGames/DarkCraft. Make an isolated worktree on codex/content-browser from 23eb3b6 on origin/codex/first-playable. Verify the exact base SHA and read AGENTS.md, docs/BLUEPRINT.md and the voxel-game-dev skill.
 >
-> Own only tools/content-browser/ and its README. Build a standalone browser for assets/catalog/catalog.json schema 1 and its relative PNG references. Search by stable ID or name and show tools, durability, health and lighting. Leave the game, shared build and exported content with the primary agent.
+> Own only tools/content-browser/ and its README. Build a standalone browser for assets/catalog/catalog.json schema 2 and its relative 96 × 64 PNG references. Search by stable ID or name and show tools, durability, health and lighting. Leave the game, shared build and exported content with the primary agent.
 >
 > Check that the catalog loads, PNG references resolve and missing assets have useful errors. Commit and push your branch, then report its SHA and launch instructions.

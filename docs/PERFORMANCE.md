@@ -24,3 +24,5 @@ Survival Release `847b3e2`, 1080p Nice lighting and Low view distance on the GTX
 World systems Release 17af6bc measured 599 FPS, 1.60 / 2.13 / 2.42 ms p50 / p95 / p99 and 112 MiB in the desktop 1080p warmed overworld with Nice lighting and 64 resident columns. The archive measured 1291 FPS, 0.74 / 1.00 / 1.16 ms and 96 MiB. Fluid and animal fixtures were captured after timing. Large fluid workloads, sustained streaming and the reference Acer are unmeasured.
 
 Title and mining Release c511adc passed both 1080p benchmarks on the desktop. The warmed 64-column overworld measured 549 FPS and 1.75 / 2.31 / 2.88 ms at p50 / p95 / p99 with 132 MiB working set. The archive measured 892 FPS and 1.10 / 1.53 / 1.74 ms with 96 MiB working set. The Acer remains unmeasured.
+
+World feel Release 23eb3b6 passed both desktop 1080p runs. The warmed 64-column overworld measured 689 FPS and 1.43 / 1.67 / 1.78 ms at p50 / p95 / p99, with 112 MiB working set. The archive measured 1009 FPS and 1.00 / 1.38 / 1.60 ms, with 99 MiB working set. Sustained High-view streaming and large active fluid workloads on the Acer are still unmeasured.
