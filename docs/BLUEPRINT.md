@@ -87,3 +87,13 @@ Mining uses transient crack stages at 25%, 50% and 75%. Tool slots show remainin
 ## Creative mode
 
 F4 switches the current session between creative and survival. Double-tapping Space toggles flight only in creative. The creative catalog uses the existing inventory hit-testing and drag gestures, pages through the canonical item definitions, and omits transient states such as burning fire and flowing liquid levels. Stations retain their normal interaction screen. Creative hotbar sources make a reusable cursor template; each station deposit transfers up to one 64-count stack or one unstackable item and retains the template. Leaving creative materializes the hotbar as finite stacks and restores tool durability. The backpack keeps its existing contents. Checkpoints persist ordinary stacks and reopen in survival. F5 now toggles diagnostics.
+
+## F1 queue gameplay and capture changes
+
+Runtime stack capacity is 64 for stackable items. Save v5 persists recovered quantities from legacy oversized stacks until the player's inventory can accept them. Shift-click commits up to one stack of whole recipe batches. Creative search matches item names case-insensitively. Ctrl-right-click routes directly to placement before station interaction. Creative mining breaks on release; tall grass breaks on its first survival hit.
+
+Hoppers retain their clicked output face and permit adjacent terrain faces to render. Ladders model separate rails and rungs. Water immediately removes adjacent ordinary fire. Regenerating sources require support, and placement into existing water does not add a layer above it. Fire now spreads over two blocks at a slower rate. New plains and forest columns favor gentler terrain and rarer mountain ridges.
+
+Physical arrows integrate gravity at the player update rate, use swept collision and lodge temporarily in solid blocks. A hit removes some block health. Brine, skeletons and griefers share hostile motion; skeletons fire arrows, griefers require exposure before exploding, and brine and skeletons take damage only with open sky in daylight. Chickens join the passive animals and lay eggs. Creature visuals are provisional.
+
+The F1 editor preserves the original screenshot. It scales a preview and stores normalized pen points and text positions. When there are annotations, the report also links the full-resolution annotated PNG.

@@ -27,3 +27,13 @@ Each prompt is a separate agent assignment. Use independent worktrees and keep s
 > Own only tools/content-browser/ and its README. Build a standalone browser for assets/catalog/catalog.json schema 2 and its relative 96 × 64 PNG references. Search by stable ID or name and show tools, durability, health and lighting. Leave the game, shared build and exported content with the primary agent.
 >
 > Check that the catalog loads, PNG references resolve and missing assets have useful errors. Commit and push your branch, then report its SHA and launch instructions.
+
+## Standalone prefab builder
+
+> Build a standalone DarkCraft prefab builder in tools/prefab-builder/ from an isolated worktree of origin/codex/first-playable. Own only that tool and its tests and README. Read AGENTS.md, the voxel-game-dev skill and docs/BLUEPRINT.md. Preserve numeric block IDs in prefab files and record the catalog schema and source revision. Treat air as ID 0.
+>
+> Read assets/catalog/catalog.json schema 2. Resolve each texture path relative to the catalog file. Slice each 96 x 64 atlas into six 32 x 32 panels. The top row is front (-Z), top (+Y), back (+Z). The bottom row is bottom (-Y), left (-X), right (+X). Use nearest-neighbor sampling. The blocks array defines world IDs and metadata. The items array defines inventory IDs and their referenced material IDs.
+>
+> Recreate full cubes directly. For exact shaped blocks, inspect SceneRenderer::compile and World::exposedFaces and create a separate versioned geometry manifest covering dimensions, per-face UVs, orientation, transparency and neighbor-dependent rules. Include beds, doors, stairs, ladders, hoppers, fences, panes, torches, plants and fluids. Leave the game and its canonical catalog exporter with the primary agent.
+>
+> Provide a searchable block browser, a voxel-grid placement and erase workflow, and save and reload. Verify timber face orientation, shaped geometry, transparency, and a complete prefab round trip. Commit and push the isolated branch, then report the revision, launch steps and manifest contract.
