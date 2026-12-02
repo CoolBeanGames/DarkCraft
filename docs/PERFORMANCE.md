@@ -10,3 +10,5 @@ Development host is Windows 11 Pro 10.0.26100, Ryzen 5 2600, 16 GiB RAM, GTX 166
 | 787947b | Overworld, 64 resident columns, flashlight on | 1032 | 0.95 / 1.10 / 1.32 ms | 106 MiB |
 
 Runs used seed 7241, 1920 × 1080 and 540 timed frames across four fixed camera presets after warmup and before PNG capture. Swap interval was requested at zero. The overworld render sample starts after the first resident window is filled. The headless overworld test separately covers chunk generation, travel, eviction, reload and corruption handling. The game does not yet report frame-time percentiles during cold streaming. Keep future recording, structural workloads and continuous traversal as separate measurements.
+
+Inventory Release `966f056` used the same warmed 1080p protocol. Overworld measured 1012 FPS, 0.97 / 1.14 / 1.34 ms at p50 / p95 / p99, and 106 MiB. Archive measured 1409 FPS, 0.68 / 0.92 / 1.15 ms, and 97 MiB. The timed sample covers normal world rendering with the hotbar. Menu and two-drop captures run after the timed sample.

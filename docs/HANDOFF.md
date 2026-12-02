@@ -1,9 +1,7 @@
 # Current handoff
 
-Playable Windows source is `787947b`. Launch `out/playable/Release/DarkCraft.exe` for the streamed overworld. `--interior` opens the archive. Controls and Windows save location are in the root README. The block catalog and ten-slot hotbar were pushed before overworld work as `9d303ab`.
+Playable Windows source is `966f056`. Launch `out/playable/Release/DarkCraft.exe` for the overworld. `--interior` opens the archive. Tab opens equipment, three inventory rows and the hotbar. Left-drag moves a whole stack. Right-click with an empty cursor lifts half. A click while carrying places one. Drop outside to discard at the player’s feet, then step away and return to recover it. Mining now spawns loose items.
 
-World, inventory and streaming CTests passed. The overworld and archive graphics runs passed. The overworld graphics run verifies mining, stack depletion, number and wheel dispatch, player checkpoint replacement, jumping and F1 captures. The streaming test verified a four-column lead, a 64-column cap, edits and sparse state after eviction and process restart, and safe rejection of a corrupt save.
+Player save version 2 includes all slots, cursor and pickups. Version 1 hotbars load into their existing positions. The stone pick is in new-world starting inventory. Equipment slots enforce category compatibility. Armor effects, offhand use, crafting, and sources for wearable items are pending.
 
-Check `dev/bugs/` at session start. No user reports were present during this work. Evidence is local under `dev/reports/streamed-overworld/`.
-
-The reference Acer remains untested. Water generation, tool items, structural stress solving and F2 recording are pending. Copy-ready prompts for the isolated encoder and structural prototype are in [PARALLEL.md](PARALLEL.md).
+World, inventory and overworld CTests passed. Win32 smoke input, mined pickups, full-inventory retention, clean restart, and legacy checkpoint loading passed. F1 ran in the archive and overworld. No user reports were present. Local evidence is in `dev/reports/player-inventory/`. The Acer remains untested. [Parallel follow-on prompts](PARALLEL.md) remain available for the encoder and structural prototype.
