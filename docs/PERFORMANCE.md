@@ -30,3 +30,5 @@ World feel Release 23eb3b6 passed both desktop 1080p runs. The warmed 64-column 
 Creative Release 274c8a0 passed the 1080p overworld and archive smoke runs. The warmed 64-column desktop overworld measured 703 FPS and 1.39 / 1.72 / 1.94 ms p50 / p95 / p99, with 111 MiB working set. The archive measured 973 FPS and 1.01 / 1.46 / 1.67 ms, with 97 MiB working set. Laptop performance remains unmeasured.
 
 F1 queue Release 168b1d5 measured 595 FPS and 1.62 / 2.14 / 2.41 ms at p50 / p95 / p99 for the warmed, 64-column desktop overworld. Working set was 111 MiB. The archive measured 926 FPS and 1.08 / 1.46 / 1.76 ms, with 99 MiB. The laptop remains unmeasured.
+
+F1 follow-up Release 0c79585 measured 584 FPS and 1.69 / 2.08 / 2.38 ms desktop p50 / p95 / p99 at 1080p with 64 resident columns and 110 MiB working set. The archive measured 999 FPS and 0.97 / 1.40 / 1.56 ms, with 99 MiB. The Acer and sustained traversal remain unmeasured.

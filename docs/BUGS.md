@@ -43,3 +43,24 @@ The following fixes are in 168b1d5, with the F1 editor in 74ca68c. Designer veri
 - 1796235718297-0 — Hostile drops, relative spawn cadence and roof shade
 
 1796235608012-0 remains blocked as a standalone report. Its screenshot corroborates the related fire report and has no description identifying a separate issue.
+
+## F1 follow-up
+
+Developer fixes are in 0c79585. F1 annotation selection is in 50e1f82. Existing annotated reports were updated to open the marked images first. Both PNGs remain on disk. Designer review is pending.
+
+- 1796236755990-0 — Chicken reacts to daylight, nearby light and flashlight.
+- 1796236772382-0 — Mob legs animate from movement distance.
+- 1796236846657-0 — Placement rays skip decorative tall grass.
+- 1796236941873-0 — Annotated evidence for doorway face culling.
+- 1796237069650-0 — Beds try supported alternate orientations and can displace water or tall grass.
+- 1796237138840-0 — Hopper spout follows the stored output face.
+- 1796237211316-0 — Solid blocks can be placed into source and flowing water.
+- 1796237252630-0 — Creative search has a Clear button.
+- 1796237283957-0 — Left drag splits a held stack evenly on release.
+- 1796237420558-0 — Griefers charge, hiss, cancel, and break nearby blocks.
+- 1796237514473-0 — Chicken melee and projectile hit areas cover its visible body.
+- 1796237559072-0 — Hoe tilling, water hydration, wheat growth and bone meal.
+- 1796237650153-0 — Translucent foliage selects the nearest exterior leaf surface.
+- 1796237713843-0 — Craftable TNT with a torch-triggered in-game fuse.
+- 1796237741618-0 — Screenshot corroborates the doorway culling report.
+- 1796237747454-0 — Neighboring terrain faces render correctly around doors.

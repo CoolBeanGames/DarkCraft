@@ -97,3 +97,13 @@ Hoppers retain their clicked output face and permit adjacent terrain faces to re
 Physical arrows integrate gravity at the player update rate, use swept collision and lodge temporarily in solid blocks. A hit removes some block health. Brine, skeletons and griefers share hostile motion; skeletons fire arrows, griefers require exposure before exploding, and brine and skeletons take damage only with open sky in daylight. Chickens join the passive animals and lay eggs. Creature visuals are provisional.
 
 The F1 editor preserves the original screenshot. It scales a preview and stores normalized pen points and text positions. When there are annotations, the report also links the full-resolution annotated PNG.
+
+## Farming, blast handling and visual follow-up
+
+Hoe tools till soil through right-click interaction. Seeds plant a staged crop on soil or farmland. Wet farmland uses the 150 ms block tick and rolls a 10% chance while next to water. Bone meal has a 50% chance to grow wheat or a sapling immediately. TNT uses the same bounded voxel blast as the griefer and a torch starts its fuse.
+
+Griefers hold still while charging and cancel their fuse and hiss when the player leaves range or gets fully behind cover. Their blast tends to drop affected blocks and leaves station contents recoverable. Killing a griefer disables its loot. Mob gait follows traveled distance, and the chicken mesh receives a local-light and flashlight probe.
+
+A leaf depth prepass selects only the nearest exterior foliage surface, followed by one translucent blend. Adjacent door faces and hopper outlet mesh shapes use the canonical orientation data without culling nearby solid surfaces. Placement rays skip decorative plants. Solid blocks can displace water and beds test alternate supported directions.
+
+Left drag on an already held stack commits equal shares to compatible slots on release. Remainders stay on the cursor. Creative search has a Clear button. F1 reports prefer the annotated image as their primary screenshot and retain an explicit original_screenshot reference.
