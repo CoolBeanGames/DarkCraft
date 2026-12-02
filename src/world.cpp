@@ -1,5 +1,6 @@
 #include "world.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -21,9 +22,43 @@ Material World::get(Cell c) const {
 }
 
 bool World::set(Cell c, Material material) {
-    if (!contains(c)) return false;
+    if (!contains(c) || material >= Material::count) return false;
+    if (blocks_[index(c)] != material) states_.erase(c);
     blocks_[index(c)] = material;
     return true;
+}
+
+BlockState World::state(Cell c) const {
+    const auto found = states_.find(c);
+    return found == states_.end() ? BlockState{block(get(c)).maxHealth, 0.f} : found->second;
+}
+
+bool World::damage(Cell c, float amount) {
+    if (get(c) == Material::air || !std::isfinite(amount) || amount <= 0) return false;
+    auto local = state(c);
+    local.health -= amount;
+    if (local.health <= 0) return set(c, Material::air);
+    states_[c] = local;
+    return false;
+}
+
+bool World::setStress(Cell c, float amount) {
+    if (get(c) == Material::air || !std::isfinite(amount) || amount < 0) return false;
+    auto local = state(c);
+    local.stress = amount;
+    if (amount == 0 && local.health == block(get(c)).maxHealth) states_.erase(c);
+    else states_[c] = local;
+    return true;
+}
+
+float World::groundDamage(Vec3 feet) const {
+    const Cell low = cellAt(feet + Vec3{-.28f, -.06f, -.28f});
+    const Cell high = cellAt(feet + Vec3{.28f, -.06f, .28f});
+    float damage = 0;
+    for (int z = low.z; z <= high.z; ++z)
+        for (int x = low.x; x <= high.x; ++x)
+            damage = std::max(damage, block(get({x, low.y, z})).contactDamagePerSecond);
+    return damage;
 }
 
 World::World(std::uint32_t seed) {

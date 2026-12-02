@@ -9,14 +9,15 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <cstdio>
 
 namespace darkcraft {
 namespace {
 struct Color { float r, g, b; };
-constexpr Color colors[]{
-    {}, {.42f,.42f,.45f}, {.69f,.60f,.46f}, {.46f,.27f,.23f},
-    {.36f,.24f,.14f}, {.40f,.28f,.20f}, {.16f,.49f,.57f}, {1.f,.63f,.24f}
-};
+Color tint(Material material) {
+    const auto [r, g, b] = block(material).tint;
+    return {r, g, b};
+}
 constexpr int vertices[6][4][3]{
     {{1,0,0},{1,1,0},{1,1,1},{1,0,1}},
     {{0,0,1},{0,1,1},{0,1,0},{0,0,0}},
@@ -35,21 +36,21 @@ void createTexture(unsigned texture, int material) {
             noise = noise * 1664525u + 1013904223u;
             const float grain = float(noise >> 24) / 255.f;
             float tone = .68f + grain * .42f;
-            auto color = colors[material];
+            auto color = tint(Material(material));
             if (material <= int(Material::ironstone)) {
                 const bool joint = y % 16 == 0 || (x + (y >= 16 ? 8 : 0)) % 16 == 0;
                 tone *= joint ? .37f : 1.f + .13f * std::sin(float(x + y) * .43f);
             } else if (material == int(Material::books)) {
                 const int spine = x / 5;
                 color = { .24f + (spine % 3) * .10f, .17f + (spine % 2) * .08f, .12f + (spine % 4) * .04f };
-                if (y < 5 || y > 28) color = colors[int(Material::timber)];
+                if (y < 5 || y > 28) color = tint(Material::timber);
                 else if (x % 5 == 0) tone *= .4f;
                 else if (y == 8 || y == 24) tone *= 1.45f;
             } else if (material == int(Material::timber)) {
                 tone *= .77f + .23f * std::cos(float(x) * 2.1f);
             } else if (material == int(Material::growth)) {
                 if (grain < .82f) tone *= .28f;
-            } else {
+            } else if (material == int(Material::ember)) {
                 tone = 1.f - .45f * grain;
             }
 
@@ -82,7 +83,7 @@ void SceneRenderer::rebuild(const World& world) {
     auto faces = world.exposedFaces();
     std::vector<Face> emitters;
     for (const auto& face : faces)
-        if (face.side == 2 && face.material >= Material::growth) emitters.push_back(face);
+        if (face.side == 2 && block(face.material).emission > 0) emitters.push_back(face);
 
     glNewList(mesh_, GL_COMPILE);
     glEnable(GL_TEXTURE_2D);
@@ -105,13 +106,15 @@ void SceneRenderer::rebuild(const World& world) {
                     const float dx = p.x - source.cell.x - .5f;
                     const float dy = p.y - source.cell.y - .5f;
                     const float dz = p.z - source.cell.z - .5f;
-                    const float falloff = std::max(0.f, 1.f - std::sqrt(dx*dx + dy*dy + dz*dz) / 7.f);
-                    const auto tint = colors[int(source.material)];
-                    light.r += tint.r * falloff;
-                    light.g += tint.g * falloff;
-                    light.b += tint.b * falloff;
+                    const auto& def = block(source.material);
+                    const float falloff = def.emission *
+                        std::max(0.f, 1.f - std::sqrt(dx*dx + dy*dy + dz*dz) / def.lightRange);
+                    const auto color = tint(source.material);
+                    light.r += color.r * falloff;
+                    light.g += color.g * falloff;
+                    light.b += color.b * falloff;
                 }
-                if (faceMaterial >= Material::growth) light = {1.f, 1.f, 1.f};
+                if (block(faceMaterial).emission > 0) light = {1.f, 1.f, 1.f};
                 glColor3f(light.r * shade[side], light.g * shade[side], light.b * shade[side]);
                 glTexCoord2fv(uv[i]);
                 glVertex3f(p.x, p.y, p.z);
@@ -124,7 +127,7 @@ void SceneRenderer::rebuild(const World& world) {
 }
 
 void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
-                         const char* overlay, const char* status, bool detailed, bool flashlight) const {
+                         const char* overlay, const char* status, bool detailed, bool flashlight, const Hotbar& hotbar, float health) const {
     glViewport(0, 0, width, height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glMatrixMode(GL_PROJECTION);
@@ -192,6 +195,47 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glEnd();
     print(font, 18, 30, overlay);
     if (detailed) print(font, 18, 51, status);
+
+    const int size = std::clamp(width / 15, 24, 55);
+    const int start = (width - Hotbar::slots * size) / 2;
+    const int topSlot = height - size - 24;
+    auto rect = [](int x, int y, int w, int h) {
+        glBegin(GL_QUADS);
+        glTexCoord2f(0, 0); glVertex2i(x, y);
+        glTexCoord2f(1, 0); glVertex2i(x + w, y);
+        glTexCoord2f(1, 1); glVertex2i(x + w, y + h);
+        glTexCoord2f(0, 1); glVertex2i(x, y + h);
+        glEnd();
+    };
+    for (int i = 0; i < Hotbar::slots; ++i) {
+        const int x = start + i * size;
+        if (i == hotbar.selected()) glColor3f(.82f, .67f, .43f);
+        else glColor3f(.30f, .29f, .27f);
+        rect(x, topSlot, size - 3, size - 3);
+        glColor3f(.10f, .10f, .09f);
+        rect(x + 2, topSlot + 2, size - 7, size - 7);
+        const auto& stack = hotbar.stacks()[i];
+        if (stack.count) {
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D, textures_[int(stack.material)]);
+            glColor3f(1, 1, 1);
+            rect(x + 9, topSlot + 6, size - 21, size - 21);
+            glDisable(GL_TEXTURE_2D);
+        }
+        glColor3f(.90f, .87f, .79f);
+        char key[]{char('0' + (i + 1) % Hotbar::slots), 0};
+        print(font, x + 4, topSlot + 15, key);
+        if (stack.count) {
+            char count[16];
+            std::snprintf(count, sizeof(count), "%u", stack.count);
+            print(font, x + std::max(4, size - 6 - 9 * int(std::strlen(count))), topSlot + size - 8, count);
+        }
+    }
+    char label[96];
+    const auto name = block(hotbar.selectedStack().material).name;
+    std::snprintf(label, sizeof(label), "HP %.0f    %.*s", health, int(name.size()), name.data());
+    glColor3f(.9f, .87f, .79f);
+    print(font, start, topSlot - 8, label);
 }
 
 bool saveFrame(const std::filesystem::path& path, int width, int height) {

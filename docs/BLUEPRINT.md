@@ -11,3 +11,7 @@
 Keep platform and GPU types out of the voxel library. Before scaling, move edits to chunk-local meshes and lighting to cached propagation. Recording will consume supplied game frames through an isolated encoder. See PARALLEL.md.
 
 Indoor and overworld rendering must share the same darkness, short blackout range, local-light falloff and flashlight behavior. Exterior scene generation must not introduce a separate sky-light or visibility baseline. Verify parity once outdoor terrain is playable.
+
+## Block state and hotbar
+
+The block catalog lives in src/blocks.hpp. Stable material IDs select shared mass, durability, resistance, tool and held-block bonuses, contact damage, tint and lighting. World owns sparse local overrides for damaged or stressed cells. Untouched cells read catalog health and zero stress. Removing or replacing a material clears its local state. The hotbar owns ten item stacks and selection. Mining pays out one block on destruction, and successful placement consumes one block. These operations stay on the game thread.

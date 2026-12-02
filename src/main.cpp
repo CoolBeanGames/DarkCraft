@@ -7,6 +7,7 @@
 
 #include "render.hpp"
 #include "bugs.hpp"
+#include "inventory.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -27,6 +28,8 @@ constexpr float step = 1.f / 120.f;
 struct Player {
     Vec3 feet{20.5f, 1.f, 7.5f};
     float yaw = 0, pitch = 0, verticalSpeed = 0;
+    float health = 100;
+    Hotbar hotbar;
 
     Vec3 direction() const {
         return {std::sin(yaw * radians) * std::cos(pitch * radians), std::sin(pitch * radians),
@@ -48,11 +51,14 @@ struct Player {
         const auto next = feet + Vec3{0, verticalSpeed * step, 0};
         if (world.overlaps(next)) verticalSpeed = 0;
         else feet = next;
+        health = std::max(0.f, health - world.groundDamage(feet) * step);
     }
 };
 
 struct Input {
-    bool captured = false, detailed = true, dig = false, place = false, torch = false, capture = false; unsigned bugCaptures = 0;
+    bool captured = false, detailed = true, dig = false, miningHeld = false, place = false, capture = false;
+    unsigned bugCaptures = 0;
+    int selected = 0, wheelDelta = 0;
     bool flashlight = true;
     POINT center{};
 } input;
@@ -60,6 +66,7 @@ struct Input {
 void releaseMouse() {
     if (!input.captured) return;
     input.captured = false;
+    input.miningHeld = false;
     ClipCursor(nullptr);
     ShowCursor(TRUE);
 }
@@ -83,14 +90,21 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
     case WM_SIZE:
     case WM_MOVE: releaseMouse(); break;
     case WM_LBUTTONDOWN:
-        if (input.captured) input.dig = true;
+        if (input.captured) input.dig = input.miningHeld = true;
         else captureMouse(window);
         return 0;
     case WM_RBUTTONDOWN: input.place = input.captured; return 0;
-    case WM_MBUTTONDOWN: input.torch = input.captured; return 0;
+    case WM_LBUTTONUP: input.miningHeld = false; return 0;
+    case WM_MOUSEWHEEL:
+        input.wheelDelta += GET_WHEEL_DELTA_WPARAM(wparam);
+        input.selected = (input.selected - input.wheelDelta / WHEEL_DELTA % Hotbar::slots + Hotbar::slots) % Hotbar::slots;
+        input.wheelDelta %= WHEEL_DELTA;
+        return 0;
     case WM_KEYDOWN:
         if (lparam & (1L << 30)) return 0;
         if (wparam == VK_ESCAPE) releaseMouse();
+        if (wparam >= '0' && wparam <= '9')
+            input.selected = wparam == '0' ? 9 : int(wparam - '1');
         if (wparam == 'F') input.flashlight = !input.flashlight;
         if (wparam == VK_F3) input.detailed = !input.detailed;
         if (wparam == VK_F1) ++input.bugCaptures;
@@ -167,19 +181,33 @@ double memoryMiB() {
     return counters.WorkingSetSize / (1024. * 1024.);
 }
 
-void edit(World& world, SceneRenderer& renderer, const Player& player) {
+void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::string& notice) {
     const auto hit = world.trace(player.eye(), player.direction(), 6.f);
     if (!hit) return;
-    bool changed = false;
-    if (input.dig) changed = world.set(hit->block, Material::air);
-    else if (world.get(hit->adjacent) == Material::air) {
-        changed = world.set(hit->adjacent, input.torch ? Material::ember : Material::ironstone);
-        if (changed && world.overlaps(player.feet)) {
-            world.set(hit->adjacent, Material::air);
-            changed = false;
+    const auto held = player.hotbar.selectedStack().material;
+    if (dig) {
+        const auto target = world.get(hit->block);
+        if (!player.hotbar.canAdd(target)) {
+            notice = "Hotbar full";
+            return;
         }
+        if (world.damage(hit->block, miningDamage(target, Tool::hand, held))) {
+            player.hotbar.add(target);
+            notice.clear();
+            renderer.rebuild(world);
+        }
+        return;
     }
-    if (changed) renderer.rebuild(world);
+
+    if (held == Material::air || world.get(hit->adjacent) != Material::air ||
+        !world.set(hit->adjacent, held)) return;
+    if (world.overlaps(player.feet)) {
+        world.set(hit->adjacent, Material::air);
+        return;
+    }
+    player.hotbar.consume();
+    notice.clear();
+    renderer.rebuild(world);
 }
 
 struct View { Vec3 feet; float yaw, pitch; const char* filename; };
@@ -207,13 +235,18 @@ int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output)
     SceneRenderer renderer;
     renderer.rebuild(world);
     auto prior = Clock::now();
-    float accumulator = 0, fps = 0, frameMs = 0;
+    float accumulator = 0, fps = 0, frameMs = 0, miningCooldown = 0;
     std::vector<double> frameTimes;
     frameTimes.reserve(600);
     std::size_t frame = 0;
     double ram = memoryMiB();
     bool captureFailed = false;
     std::string notice;
+    if (benchmark) {
+        for (int i = 0; i < 24; ++i) player.hotbar.add(Material::ironstone);
+        for (int i = 0; i < 11; ++i) player.hotbar.add(Material::timber);
+        for (int i = 0; i < 4; ++i) player.hotbar.add(Material::ember);
+    }
     Gdiplus::GdiplusStartupInput startup;
     ULONG_PTR token = 0;
     if (Gdiplus::GdiplusStartup(&token, &startup, nullptr) != Gdiplus::Ok)
@@ -269,8 +302,14 @@ int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output)
                 player.move(world, forward, sideways, input.captured && pressed(VK_SPACE));
                 accumulator -= step;
             }
-            if (input.dig || input.place || input.torch) edit(world, renderer, player);
-            input.dig = input.place = input.torch = false;
+            player.hotbar.select(input.selected);
+            miningCooldown = std::max(0.f, miningCooldown - elapsed);
+            if (input.dig || (input.miningHeld && miningCooldown == 0)) {
+                edit(world, renderer, player, true, notice);
+                miningCooldown = .12f;
+            }
+            if (input.place) edit(world, renderer, player, false, notice);
+            input.dig = input.place = false;
         }
 
         const bool flashlightComparison = benchmark && (frame == 820 || frame == 821);
@@ -286,7 +325,7 @@ int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output)
         std::snprintf(diagnostics, sizeof(diagnostics), "WORKING SET %.0f MiB   SEED %u   XYZ %.1f %.1f %.1f",
                       ram, World::defaultSeed, player.feet.x, player.feet.y, player.feet.z);
         renderer.draw(player.eye(), player.yaw, player.pitch, width, height, window.font,
-                      title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight);
+                      title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight, player.hotbar, player.health);
 
         if (flashlightComparison) {
             captureFailed |= !saveFrame(output / (input.flashlight ? "flashlight-on.png" : "flashlight-off.png"),

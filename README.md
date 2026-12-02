@@ -21,3 +21,7 @@ Start-Process out/playable/Release/DarkCraft.exe
 Run `DarkCraft.exe --benchmark dev/reports/benchmark/screenshots` for deterministic 1080p views, a one-block jump check, two F1 reports in an isolated folder, and frame statistics.
 
 See [architecture](docs/BLUEPRINT.md), [handoff](docs/HANDOFF.md) and [design](docs/DESIGN.md).
+
+## Hotbar
+
+Hold left click to mine. Mined blocks stack by type. Press 1 through 0 or scroll to select a slot. Right click places a block from the selected stack. A depleted stack clears its slot.
