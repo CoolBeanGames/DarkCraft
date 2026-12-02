@@ -7,6 +7,7 @@
 #include <optional>
 #include <memory>
 #include <deque>
+#include <utility>
 #include <vector>
 #include <unordered_map>
 
@@ -50,6 +51,8 @@ public:
     std::size_t activeCount() const;
     void stream(Vec3 feet, int size = Overworld::windowSize);
     bool simulateBlocks(double elapsed, Vec3 feet);
+    auto takeIgnitions() { return std::exchange(ignitions_,{}); }
+    auto takePlantDrops() { return std::exchange(plantDrops_,{}); }
     void flushOne();
     void flush();
     std::unordered_set<ChunkKey, ChunkHash> takeMeshChanges();
@@ -62,8 +65,9 @@ public:
     bool damage(Cell cell, float amount);
     bool setStress(Cell cell, float amount);
     float groundDamage(Vec3 feet) const;
+    bool waterAt(Vec3 point) const;
     std::vector<Face> exposedFaces() const;
-    std::optional<Hit> trace(Vec3 origin, Vec3 direction, float reach, bool lightRay = false) const;
+    std::optional<Hit> trace(Vec3 origin, Vec3 direction, float reach, bool lightRay = false, bool throughLiquids = false) const;
 
 private:
     std::array<Material, width * height * depth> blocks_{};
@@ -81,7 +85,21 @@ private:
         Cell pop();
         void prune(const World& world);
     };
-    BlockQueue gravity_, grass_;
+    struct FluidClaim { Cell source{}; std::uint8_t strength=0; bool operator==(const FluidClaim&) const=default; };
+    using FlowClaims=std::array<FluidClaim,4>;
+    BlockQueue gravity_, grass_, flow_, flora_, fire_;
+    std::unordered_map<Cell,FlowClaims,CellHash> claims_;
+    std::unordered_map<Cell,unsigned,CellHash> fireAge_;
+    double fireTime_=0;
+    std::unordered_map<Cell,unsigned,CellHash> growth_;
+    std::vector<std::pair<Cell,Material>> plantDrops_, ignitions_;
+    double flowTime_=0, floraTime_=0;
+    bool simulateEnvironment(double elapsed,Vec3 feet);
+    bool simulateFluid();
+    bool simulateFire();
+    bool leafSupported(Cell cell) const;
+    bool growTree(Cell cell,Vec3 feet);
+    void scheduleEnvironment(Cell cell,Material previous);
     std::optional<ChunkKey> lastSimulationCenter_;
     int lastSimulationSize_ = 0;
     double gravityTime_ = 0, grassTime_ = 0;

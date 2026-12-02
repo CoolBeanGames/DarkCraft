@@ -32,7 +32,9 @@ int main() {
         const auto n = neighbors[face.side];
         matches &= same.get(face.cell) == face.material;
         varies |= different.get(face.cell) != face.material;
-        check(world.get({x + n.x, y + n.y, z + n.z}) == Material::air, "Hidden face emitted");
+        check(!blocksLight(world.get({x + n.x, y + n.y, z + n.z})) ||
+              shaped(face.material) || stairs(face.material) || isDoor(face.material) || face.material==Material::ladder,
+              "Hidden full-block face emitted");
     }
     check(matches && varies, "Scene must repeat for a seed and vary across seeds");
     world.set({20, 1, 7}, Material::limestone);

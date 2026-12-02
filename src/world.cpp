@@ -43,6 +43,12 @@ void World::stream(Vec3 feet, int size) {
     if (lastSimulationCenter_ != center || lastSimulationSize_ != size) {
         gravity_.prune(*this);
         grass_.prune(*this);
+        flow_.prune(*this);
+        flora_.prune(*this);
+        fire_.prune(*this);
+        std::erase_if(claims_,[&](const auto& entry){return !loaded(chunkAt(entry.first.x,entry.first.z));});
+        std::erase_if(fireAge_,[&](const auto& entry){return !loaded(chunkAt(entry.first.x,entry.first.z));});
+        std::erase_if(growth_,[&](const auto& entry){return !loaded(chunkAt(entry.first.x,entry.first.z));});
         lastSimulationCenter_ = center;
         lastSimulationSize_ = size;
     }
@@ -66,11 +72,13 @@ bool World::set(Cell c, Material material) {
     if (!overworld_) {
         auto& current = blocks_[index(c)];
         if (current != material) {
+            const auto previous=current;
             if (!equivalentDevice(current,material)) states_.erase(c);
             lights_.erase(c);
             if (block(material).emission > 0) lights_[c] = material;
             current = material;
             scheduleEdit(c);
+            scheduleEnvironment(c,previous);
         }
         return true;
     }
@@ -81,6 +89,7 @@ bool World::set(Cell c, Material material) {
     const int index = localIndex(c, key);
     auto& current = column->blocks[index];
     if (current != material) {
+        const auto previous=current;
         if (!equivalentDevice(current,material)) column->states.erase(index);
         const bool previousLight = column->lights.erase(index) != 0;
         const bool newLight = block(material).emission > 0;
@@ -89,6 +98,7 @@ bool World::set(Cell c, Material material) {
         overworld_->markBlockEdit(key, c.x - key.x * chunkSize, c.z - key.z * chunkSize,
                                  previousLight || newLight);
         scheduleEdit(c);
+        scheduleEnvironment(c,previous);
     }
     return true;
 }
@@ -237,7 +247,8 @@ std::vector<Face> World::exposedFaces() const {
                 if (material == Material::air) continue;
                 for (int side = 0; side < int(neighbors.size()); ++side) {
                     const auto n = neighbors[side];
-                    if (!solid(get({x + n.x, y + n.y, z + n.z})) || stairs(material) || isDoor(material) || material == Material::ladder)
+                    if ((!blocksLight(get({x + n.x, y + n.y, z + n.z})) &&
+                        !(liquid(material)&&liquid(get({x+n.x,y+n.y,z+n.z})))) || shaped(material) && !liquid(material) || stairs(material) || isDoor(material) || material == Material::ladder)
                         faces.push_back({{x, y, z}, side, material});
                 }
             }
@@ -262,7 +273,8 @@ std::vector<Face> World::exposedFaces(ChunkKey key) const {
                     const bool internal = nx >= 0 && nx < chunkSize && nz >= 0 && nz < chunkSize;
                     const Material other = internal ? column->blocks[columnIndex(nx, ny, nz)] :
                         get({ox + nx, ny, oz + nz});
-                    if (!solid(other) || stairs(material) || isDoor(material) || material == Material::ladder) faces.push_back({{ox + x, y, oz + z}, side, material});
+                    if ((!blocksLight(other) && !(liquid(material)&&liquid(other))) ||
+                        (shaped(material)&&!liquid(material)) || stairs(material) || isDoor(material) || material == Material::ladder) faces.push_back({{ox + x, y, oz + z}, side, material});
                 }
             }
         }
@@ -291,7 +303,7 @@ std::vector<LightSource> World::lightsNear(ChunkKey key) const {
     return result;
 }
 
-std::optional<Hit> World::trace(Vec3 origin, Vec3 direction, float reach, bool lightRay) const {
+std::optional<Hit> World::trace(Vec3 origin, Vec3 direction, float reach, bool lightRay, bool throughLiquids) const {
     Cell cell = cellAt(origin);
     Cell adjacent = cell;
     const double positions[]{origin.x, origin.y, origin.z};
@@ -311,7 +323,8 @@ std::optional<Hit> World::trace(Vec3 origin, Vec3 direction, float reach, bool l
     for (;;) {
         if (overworld_ && !loaded(chunkAt(cell.x, cell.z))) return std::nullopt;
         const auto material = get(cell);
-        if (lightRay ? solid(material) : material != Material::air) return Hit{cell, adjacent};
+        if (lightRay ? blocksLight(material) :
+            material != Material::air && !(throughLiquids && liquid(material))) return Hit{cell, adjacent};
         int axis = crossing[0] <= crossing[1] ? 0 : 1;
         if (crossing[2] < crossing[axis]) axis = 2;
         if (crossing[axis] > reach || !std::isfinite(crossing[axis])) return std::nullopt;

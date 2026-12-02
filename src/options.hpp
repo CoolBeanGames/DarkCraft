@@ -6,6 +6,7 @@ namespace darkcraft {
 enum class PausePage { closed, pause, options, graphics };
 struct GraphicsOptions {
     int lighting = 1, distance = 0;
+    bool autoJump = false;
     static constexpr std::array<const char*, 4> lightingNames{"Basic", "Nice", "Pretty", "Fancy"};
     static constexpr std::array<const char*, 3> distanceNames{"Low", "Medium", "High"};
     int window(bool daytime) const { return 8 + 4 * std::max(distance, daytime ? 1 : 0); }

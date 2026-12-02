@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstring>
 #include <cstdio>
+#include <fstream>
 #include <utility>
 
 namespace darkcraft {
@@ -65,6 +66,15 @@ void createTexture(unsigned texture, int material) {
                 if (material == int(Material::coalOre) &&
                     ((x / 4 * 19 + y / 4 * 53 + x / 8 * y / 8) % 13 < 4) && grain > .12f)
                     tone *= .18f;
+            } else if (material>=int(Material::copperOre) && material<=int(Material::diamondOre)) {
+                const bool fleck=(x/4*19+y/4*53+x/8*y/8)%13<4;
+                if (!fleck) color=tint(Material::stone);
+                else tone*=1.28f;
+            } else if (material==int(Material::glass)||material==int(Material::pane)) {
+                tone*= x<3||y<3||x>28||y>28||x==y+4 ? .9f : .22f;
+            } else if (torch(Material(material))) {
+                if (y<23) color=tint(Material::timber);
+                else tone*=1.2f;
             } else if (material == int(Material::ladder)) {
                 tone *= (x >= 4 && x < 9) || (x >= 23 && x < 28) || y % 8 < 2 ? 1.f : .14f;
             } else if (material == int(Material::chest) || material == int(Material::craftingTable) ||
@@ -115,6 +125,27 @@ void icon(Stack stack, UiRect r, const unsigned* textures) {
         glColor3f(1, 1, 1);
         rect(r);
         glDisable(GL_TEXTURE_2D);
+    } else if (stack.item>=Item::rawCopper && stack.item<=Item::diamond) {
+        const unsigned offset=unsigned(stack.item)-unsigned(Item::rawCopper);
+        const auto pigment=tint(Material(unsigned(Material::copperOre)+offset%5));
+        glColor3f(pigment.r,pigment.g,pigment.b);
+        const int x=r.x+r.width/5,y=r.y+r.height/4;
+        rect({x,y,r.width*3/5,r.height/2});
+        glColor3f(pigment.r*.63f,pigment.g*.63f,pigment.b*.63f);
+        rect({x+3,y+r.height/2-3,r.width*3/5-3,3});
+    } else if (stack.item==Item::bow || stack.item==Item::arrow) {
+        glColor3f(.64f,.45f,.27f);
+        rect({r.x+r.width/2,r.y+3,4,r.height-6});
+        if(stack.item==Item::bow) {
+            rect({r.x+r.width/3,r.y+3,r.width/4,4});
+            rect({r.x+r.width/3,r.y+r.height-7,r.width/4,4});
+        } else { glColor3f(.68f,.68f,.64f); rect({r.x+r.width/2-3,r.y+3,10,5}); }
+    } else if (stack.item>=Item::bucket && stack.item<=Item::lavaBucket) {
+        glColor3f(.65f,.64f,.60f); rect({r.x+4,r.y+8,r.width-8,r.height-11});
+        if(stack.item!=Item::bucket) {
+            if(stack.item==Item::waterBucket) glColor3f(.28f,.49f,.76f);else glColor3f(.95f,.37f,.09f);
+            rect({r.x+7,r.y+11,r.width-14,7});
+        }
     } else if (stack.item == Item::coal || stack.item == Item::charcoal) {
         const int u = std::max(1, r.width / 6);
         glColor3f(.26f, .25f, .23f);
@@ -198,6 +229,7 @@ void drawPause(unsigned font, int width, int height, int x, int y,
         button(layout.buttons[2], "Save and quit");
     } else if (page == PausePage::options) {
         button(layout.buttons[0], "Graphics");
+        button(layout.buttons[1], graphics.autoJump ? "Auto-jump   On" : "Auto-jump   Off");
         button(layout.buttons[3], "Back");
     } else {
         const auto b = layout.buttons[0];
@@ -349,9 +381,10 @@ SceneRenderer::~SceneRenderer() {
     if (textures_[0]) glDeleteTextures(int(Material::count) + 1, textures_);
 }
 
-void SceneRenderer::release(Mesh mesh) {
+void SceneRenderer::release(const Mesh& mesh) {
     if (mesh.terrain) glDeleteLists(mesh.terrain, 1);
     if (mesh.lit) glDeleteLists(mesh.lit, 1);
+    if (mesh.transparent) glDeleteLists(mesh.transparent,1);
 }
 
 void SceneRenderer::initTextures() {
@@ -359,6 +392,55 @@ void SceneRenderer::initTextures() {
     glGenTextures(int(Material::count) + 1, textures_);
     for (int material = 1; material <= int(Material::count); ++material)
         createTexture(textures_[material], material);
+}
+
+void SceneRenderer::exportContent(const std::filesystem::path& folder) {
+    initTextures();
+    std::filesystem::create_directories(folder/"textures");
+    std::ofstream json(folder/"catalog.json");
+    json.imbue(std::locale::classic());
+    json<<"{\n  \"schema\": 1, \"texture_size\": 32,\n  \"blocks\": [\n";
+    glViewport(0,0,32,32);
+    glMatrixMode(GL_PROJECTION); glLoadIdentity(); glOrtho(0,32,32,0,-1,1);
+    glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+    glClearColor(0,0,0,1);
+    auto capture=[&](const std::string& name) {
+        if (!saveFrame(folder/"textures"/name,32,32)) throw std::runtime_error("Catalog texture export failed.");
+    };
+    for(unsigned id=0;id<unsigned(Material::count);++id) {
+        const auto material=Material(id);
+        const auto& def=block(material);
+        const std::string file="block-"+std::to_string(id)+".png";
+        glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+        if(id) icon({material,1},{0,0,32,32},textures_);
+        capture(file);
+        if(id) json<<",\n";
+        json<<"    {\"id\":"<<id<<",\"name\":\""<<def.name<<"\",\"texture\":\"textures/"<<file
+            <<"\",\"mass\":"<<def.mass<<",\"health\":"<<def.maxHealth<<",\"contact_damage\":"<<def.contactDamagePerSecond
+            <<",\"resistance\":"<<def.resistance<<",\"effective_tool\":"<<int(def.preferredTool)
+            <<",\"effective_block\":"<<int(def.effectiveBlock)<<",\"emission\":"<<def.emission<<",\"light_radius\":"<<def.lightRange
+            <<",\"mined_item\":"<<unsigned(miningYield(material))<<"}";
+    }
+    json<<"\n  ],\n  \"items\": [\n";
+    bool first=true;
+    for(unsigned id=1;id<256;++id) {
+        const auto item=Item(id);
+        if(!validItem(item)) continue;
+        const auto material=materialOf(item);
+        std::string file="block-"+std::to_string(unsigned(material))+".png";
+        if(material==Material::air) {
+            file="item-"+std::to_string(id)+".png";
+            glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+            icon({item,1},{0,0,32,32},textures_);
+            capture(file);
+        }
+        if(!std::exchange(first,false)) json<<",\n";
+        json<<"    {\"id\":"<<id<<",\"name\":\""<<itemName(item)<<"\",\"texture\":\"textures/"<<file
+            <<"\",\"material_id\":"<<unsigned(material)<<",\"tool\":"<<int(itemTool(item))
+            <<",\"tier\":"<<toolTier(item)<<",\"durability\":"<<durability(item)<<"}";
+    }
+    json<<"\n  ]\n}\n";
+    if(!json) throw std::runtime_error("Catalog JSON export failed.");
 }
 
 void SceneRenderer::setLighting(const World& world, int mode) {
@@ -411,11 +493,21 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
         bool flip;
     };
     struct AmbientFace { Face face; std::array<float, 4> ao; };
+    std::array<std::vector<Face>,grassSide+1> clearFaces;
+    mesh.plants.clear();
     std::array<std::vector<AmbientFace>, grassSide + 1> groups;
     std::array<std::vector<LitFace>, grassSide + 1> highlights;
     const auto bounces = bakeBounces(world, emitters, std::max(0, lighting_ - 1), originX, originZ);
     for (const Face face : faces) {
         const auto [cell, side, material] = face;
+        if (plant(material)) {
+            if (side==2) mesh.plants.push_back(face);
+            continue;
+        }
+        if (!lava(material) && (liquid(material)||material==Material::glass||material==Material::pane)) {
+            clearFaces[int(material)].push_back(face);
+            continue;
+        }
         const int texture = material == Material::grass && side != 2
             ? (side == 3 ? int(Material::soil) : grassSide) : int(material);
         const auto ao = lighting_ ? voxelOcclusion(world, face) : std::array{1.f, 1.f, 1.f, 1.f};
@@ -438,7 +530,7 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
                     delta.x * n.x + delta.y * n.y + delta.z * n.z <= 0) continue;
                 const auto distance = std::sqrt(distance2);
                 const auto occluder = world.trace(surface, delta * float(1 / distance), float(distance), true);
-                if (!occluder || occluder->block != source.cell) continue;
+                if (occluder && occluder->block != source.cell) continue;
                 const auto tintColor = tint(source.material);
                 for (int i = 0; i < 4; ++i) {
                     const auto& corner = vertices[side][i];
@@ -466,34 +558,75 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
         if (lit) highlights[texture].push_back({face, colors, ao[0] + ao[2] > ao[1] + ao[3]});
     }
 
-    auto emit = [&](Face face, const std::array<Color, 4>& colors, bool flip) {
+    auto emit = [&](Face face, const std::array<Color, 4>& colors, bool flip, float alpha=1.f) {
         constexpr float shade[]{.73f, .61f, 1.f, .46f, .67f, .85f};
         constexpr float uv[4][2]{{0,0},{0,1},{1,1},{1,0}};
         const auto [cell, side, material] = face;
         const auto normal = neighbors[side];
         glNormal3f(float(normal.x), float(normal.y), float(normal.z));
         constexpr std::array<int, 6> regular{0, 1, 2, 0, 2, 3}, flipped{0, 1, 3, 1, 2, 3};
-        const int segments = stairs(material) ? 2 : 1;
-        for (int segment=0; segment<segments; ++segment) {
-        if (segments==2 && side==3 && segment==1) continue;
-        for (int i : flip ? flipped : regular) {
-            const auto& v = vertices[side][i];
-            const auto color = colors[i];
-            glColor3f(color.r * shade[side], color.g * shade[side], color.b * shade[side]);
-            glTexCoord2fv(uv[i]);
-            float px = float(v[0]), py = float(v[1]), pz = float(v[2]);
-            if (isDoor(material)) {
-                if (openDoor(material)) px *= .13f;
-                else pz = .44f + pz * .13f;
+        struct Box { float x0,y0,z0,x1,y1,z1; };
+        std::array<Box,10> boxes{{{0,0,0,1,1,1}}};
+        int segments=1;
+        if (stairs(material)) {
+            boxes[0]={0,0,0,1,.5f,1};
+            boxes[1]={0,.5f,.5f,1,1,1};segments=2;
+            if(side==2) boxes[0].z1=.5f;
+        } else if (isDoor(material)) {
+            boxes[0]=openDoor(material) ? Box{0,0,0,.13f,1,1}:Box{0,0,.44f,1,1,.57f};
+        } else if(material==Material::ladder) boxes[0]={0,0,.92f,1,1,.98f};
+        else if(material==Material::pane) boxes[0]={0,0,.46f,1,1,.54f};
+        else if(material==Material::bed) boxes[0]={0,0,0,1,.53f,1};
+        else if(material==Material::hopper) {
+            boxes[0]={.37f,0,.37f,.63f,.55f,.63f};
+            boxes[1]={.14f,.43f,.14f,.86f,.82f,.86f};segments=2;
+            boxes[segments++]={.08f,.78f,.08f,.92f,.94f,.92f};
+        } else if(material==Material::fence) {
+            boxes[0]={.38f,0,.38f,.62f,1,.62f};
+            for(int i:{0,1,4,5}) {
+                const auto d=neighbors[i];
+                if(!solid(world.get({cell.x+d.x,cell.y,cell.z+d.z}))) continue;
+                for(float h:{.37f,.69f}) {
+                    Box rail{.43f,h,.43f,.57f,h+.11f,.57f};
+                    if(d.x<0) rail.x0=0;
+                    if(d.x>0) rail.x1=1;
+                    if(d.z<0) rail.z0=0;
+                    if(d.z>0) rail.z1=1;
+                    boxes[segments++]=rail;
+                }
             }
-            if (material == Material::ladder) pz = .92f + pz * .06f;
-            if (segments==2) {
-                py = (py + segment) * .5f;
-                if (segment==1) pz = .5f + pz * .5f;
-                else if (side==2) pz *= .5f;
+        } else if(torch(material)) {
+            const bool permanent=permanentTorch(material);
+            float x=.5f,z=.5f,height=permanent?.83f:.68f;
+            if(material>=Material::wallTorchXPos && material<=Material::eternalWallZNeg) {
+                const int mount=(int(material)-int(Material::wallTorchXPos))%4;
+                if(mount==0) x=.16f;if(mount==1) x=.84f;
+                if(mount==2) z=.16f;if(mount==3) z=.84f;
+                boxes[0]={x-.052f,.24f,z-.052f,x+.052f,.24f+height*.74f,z+.052f};
+            } else boxes[0]={x-.052f,0,z-.052f,x+.052f,height,z+.052f};
+            if(permanent) {
+                const auto stem=boxes[0];
+                boxes[segments++]={x-.10f,stem.y1-.16f,z-.10f,x+.10f,stem.y1-.03f,z+.10f};
             }
-            glVertex3f(cell.x - originX + px, cell.y + py, cell.z - originZ + pz);
+        } else if(material==Material::fire) {
+            boxes[0]={.13f,0,.29f,.69f,.57f,.64f};
+            boxes[segments++]={.42f,0,.43f,.87f,.75f,.8f};
+        } else if(liquid(material)) {
+            if(!liquid(world.get({cell.x,cell.y+1,cell.z})))
+                boxes[0].y1=.095f*fluidStrength(material);
         }
+        for (int segment=0;segment<segments;++segment) {
+            if (stairs(material) && side==3 && segment==1) continue;
+            const auto box=boxes[segment];
+            for (int i : flip ? flipped : regular) {
+                const auto& v=vertices[side][i];
+                const auto color=colors[i];
+                glColor4f(color.r*shade[side],color.g*shade[side],color.b*shade[side],alpha);
+                glTexCoord2fv(uv[i]);
+                glVertex3f(cell.x-originX+std::lerp(box.x0,box.x1,float(v[0])),
+                           cell.y+std::lerp(box.y0,box.y1,float(v[1])),
+                           cell.z-originZ+std::lerp(box.z0,box.z1,float(v[2])));
+            }
         }
     };
 
@@ -515,6 +648,23 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
     glDisable(GL_TEXTURE_2D);
     glEndList();
 
+    if (std::ranges::any_of(clearFaces,[](const auto& group){return !group.empty();})) {
+        if(!mesh.transparent) mesh.transparent=glGenLists(1);
+        glNewList(mesh.transparent,GL_COMPILE);
+        glEnable(GL_TEXTURE_2D);
+        std::array<Color,4> clearTint{};
+        for(int key=1;key<=grassSide;++key) {
+            if(clearFaces[key].empty()) continue;
+            glBindTexture(GL_TEXTURE_2D,textures_[key]);
+            clearTint.fill(liquid(Material(key))?Color{.48f,.62f,.8f}:Color{.78f,.83f,.86f});
+            glBegin(GL_TRIANGLES);
+            for(const auto& face:clearFaces[key]) emit(face,clearTint,false,liquid(Material(key))?.56f:.25f);
+            glEnd();
+        }
+        glDisable(GL_TEXTURE_2D);
+        glEndList();
+    } else if(mesh.transparent) glDeleteLists(std::exchange(mesh.transparent,0),1);
+
     if (std::ranges::all_of(highlights, [](const auto& faces) { return faces.empty(); })) {
         if (mesh.lit) glDeleteLists(std::exchange(mesh.lit, 0), 1);
         return;
@@ -533,14 +683,14 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
     glEndList();
 }
 
-void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ, bool lit, int radius) const {
+void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ, int pass, int radius) const {
     if (mesh_.terrain) {
-        const auto list = lit ? mesh_.lit : mesh_.terrain;
+        const auto list = pass==2 ? mesh_.transparent : pass==1 ? mesh_.lit : mesh_.terrain;
         if (list) glCallList(list);
         return;
     }
     for (const auto& [key, mesh] : meshes_) {
-        const auto list = lit ? mesh.lit : mesh.terrain;
+        const auto list = pass==2 ? mesh.transparent : pass==1 ? mesh.lit : mesh.terrain;
         if (!list) continue;
         const int ox = key.x * chunkSize, oz = key.z * chunkSize;
         const double dx = eye.x - std::clamp(eye.x, double(ox), double(ox + chunkSize));
@@ -557,7 +707,8 @@ void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ, bool li
 void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
                          const char* overlay, const char* status, bool detailed, bool flashlight, const Inventory& inventory, float health,
                          const DropField& drops, float seconds, bool menuOpen, int mouseX, int mouseY, const GraphicsOptions& graphics,
-                         PausePage pause, float daylight, bool testDay, const SidePanel& side, float swing, std::optional<Vec3> enemy) const {
+                         PausePage pause, float daylight, bool testDay, const SidePanel& side, float swing, std::optional<Vec3> enemy, bool hitFlash, bool dead,const std::array<Animal,2>& livestock, float aim,
+                         std::optional<std::pair<Vec3,Vec3>> arrow,bool sleeping) const {
     const int distance = graphics.distance;
     const int clipDistance = std::max(64 + 26 * distance, daylight > 0 ? 100 : 64);
     const float litEnd = float(42 + 19 * distance);
@@ -569,7 +720,7 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    const double top = .06;
+    const double top = .06 * (1.-std::min(aim,1.f)*.21);
     const double right = top * width / height;
     glFrustum(-right, right, -top, top, .08, clipDistance);
     glMatrixMode(GL_MODELVIEW);
@@ -641,7 +792,7 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         glTranslatef(float(enemy->x-referenceX),float(enemy->y),float(enemy->z-referenceZ));
         glRotatef(float(std::atan2(eye.x-enemy->x,eye.z-enemy->z)*57.29578),0,1,0);
         glEnable(GL_TEXTURE_2D);
-        glBindTexture(GL_TEXTURE_2D,textures_[int(Material::slate)]);
+        glBindTexture(GL_TEXTURE_2D,textures_[int(hitFlash ? Material::ember : Material::slate)]);
         dropBox(.52f,.82f,.32f,0,.8f,0);
         dropBox(.43f,.40f,.36f,0,1.42f,0);
         dropBox(.16f,.47f,.18f,-.14f,.23f,0);
@@ -652,11 +803,93 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         glDisable(GL_TEXTURE_2D);
         glPopMatrix();
     }
+    for(const auto& animal:livestock) {
+        if(!animal.feet) continue;
+        const auto p=*animal.feet;
+        glPushMatrix();
+        glTranslatef(float(p.x-referenceX),float(p.y),float(p.z-referenceZ));
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D,textures_[int(animal.hit>0?Material::ember:animal.sheep?Material::wool:Material::timber)]);
+        dropBox(.58f,.52f,.86f,0,.7f,0);
+        dropBox(.36f,.38f,.42f,0,.89f,.47f);
+        for(float x:{-.20f,.20f}) for(float z:{-.27f,.27f}) dropBox(.15f,.46f,.15f,x,.24f,z);
+        glDisable(GL_TEXTURE_2D);
+        glPopMatrix();
+    }
+    if(arrow) {
+        glColor3f(.82f,.75f,.52f);
+        glBegin(GL_LINES);
+        glVertex3d(arrow->first.x-referenceX,arrow->first.y-.07,arrow->first.z-referenceZ);
+        glVertex3d(arrow->second.x-referenceX,arrow->second.y,arrow->second.z-referenceZ);
+        glEnd();
+    }
+    auto plants=[&](const Mesh& mesh) {
+        for(const auto& face:mesh.plants) {
+            const auto c=face.cell;
+            const double dx=eye.x-c.x-.5,dz=eye.z-c.z-.5;
+            const double distance=std::hypot(dx,dz);
+            if(distance>31) continue;
+            glPushMatrix();
+            glTranslatef(float(c.x-referenceX+.5),float(c.y),float(c.z-referenceZ+.5));
+            glRotatef(float(std::atan2(dx,dz)*57.29578),0,1,0);
+            const float light=.18f+daylight*.6f;
+            glColor3f(.32f*light,.64f*light,.18f*light);
+            glBegin(GL_TRIANGLES);
+            for(int blade=-2;blade<=2;++blade) {
+                const float x=blade*.113f;
+                glVertex3f(x-.045f,0,0); glVertex3f(x+.063f,0,0);
+                glVertex3f(x*1.34f,.52f-std::abs(blade)*.052f,0);
+            }
+            glEnd();
+            glPopMatrix();
+        }
+    };
+    glDisable(GL_CULL_FACE);
+    plants(mesh_);
+    for(const auto& [key,mesh]:meshes_) plants(mesh);
+    glEnable(GL_CULL_FACE);
     drawDrops(drops, eye, referenceX, referenceZ, seconds, textures_);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    drawMeshes(eye,referenceX,referenceZ,2,clipDistance);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
     glDisable(GL_FOG);
     glDisable(GL_CULL_FACE);
     glDisable(GL_DEPTH_TEST);
 
+    const auto equipped=inventory.hotbar.selectedStack().item;
+    if(!menuOpen && !dead && pause==PausePage::closed &&
+       (itemTool(equipped)!=Tool::hand || equipped==Item::bow)) {
+        glMatrixMode(GL_MODELVIEW);
+        glLoadIdentity();
+        const float arc=std::sin(swing*3.14159f);
+        glTranslatef(.83f-.42f*arc,-.58f+.32f*arc,-1.43f+.21f*arc);
+        glRotatef(-21.f-53.f*arc,0,0,1);
+        glRotatef(-16.f+42.f*arc,1,0,0);
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D,textures_[int(Material::timber)]);
+        dropBox(.068f,.63f,.074f,0,.07f,0);
+        const auto tool=itemTool(equipped);
+        if(equipped==Item::bow) {
+            dropBox(.24f,.10f,.067f,-.073f,.37f,0);
+            dropBox(.24f,.10f,.067f,-.073f,-.23f,0);
+            glDisable(GL_TEXTURE_2D);
+            glColor3f(.65f,.6f,.48f); glBegin(GL_LINES);
+            glVertex3f(-.18f,.40f,0);glVertex3f(-.19f,-.24f,0);glEnd();
+        } else {
+            glBindTexture(GL_TEXTURE_2D,textures_[int(toolTier(equipped)>=4 ? Material::ironBlock :
+                                                  toolTier(equipped)>=2 ? Material::stone:Material::planks)]);
+            if(tool==Tool::sword) {
+                dropBox(.26f,.063f,.09f,0,.23f,0);
+                dropBox(.12f,.53f,.065f,0,.51f,0);
+            } else if(tool==Tool::axe) dropBox(.37f,.20f,.09f,-.082f,.34f,0);
+            else if(tool==Tool::shovel) dropBox(.18f,.24f,.07f,0,.42f,0);
+            else dropBox(.39f,.075f,.072f,0,.38f,0);
+            glDisable(GL_TEXTURE_2D);
+        }
+    }
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
     glOrtho(0, width, height, 0, -1, 1);
@@ -672,6 +905,15 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     print(font, 18, 30, overlay);
     if (detailed) print(font, 18, 51, status);
 
+    if (dead) {
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(.25f,.032f,.025f,.76f); rect({0,0,width,height});
+        glDisable(GL_BLEND);
+        glColor3f(1.f,.85f,.74f);
+        print(font,width/2-36,height/2-20,"YOU DIED");
+        print(font,width/2-96,height/2+18,"ENTER OR CLICK TO RESPAWN");
+        return;
+    }
     if (testDay) print(font, 18, 72, "F3 TEST DAY CYCLE");
     if (pause != PausePage::closed) {
         drawPause(font, width, height, mouseX, mouseY, graphics, pause);
@@ -702,13 +944,8 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
             if (fraction > .5f) { rect({x+9,y,5,8}); rect({x+5,y+10,4,4}); }
         }
     }
-    if (swing > 0) {
-        const int dx = int(75 * std::sin(swing * 3.14159f));
-        const int dy = int(106 * std::sin(swing * 3.14159f));
-        const int x = width - 210 - dx, y = height - 120 - dy;
-        const auto held = hotbar.selectedStack();
-        if (held.count) icon(held,{x,y,88,88},textures_);
-        else { glColor3f(.47f,.36f,.28f); rect({x+40,y+30,46,94}); }
+    if (sleeping) {
+        glColor3f(.91f,.84f,.69f); print(font,width/2-64,height/2+42,"RESTING");
     }
     glColor3f(.9f, .87f, .79f);
     print(font, start, topSlot - 8, label);

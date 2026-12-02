@@ -56,17 +56,47 @@ Stack recipe(const std::array<Stack, 9>& grid, int side) {
     if (side != 2 && side != 3) return {};
     for (const auto& rule : recipes)
         if (match(grid, side, rule.pattern, rule.ingredient)) return rule.output;
+    using enum Material;
+    if (match(grid,side,{"AsA","AsA"},wood)) return {fence,3};
+    if (match(grid,side,{"AAA","AAA"," s "},Item(ember),Item(ironBlock))) return {eternalTorch,1};
+    if (match(grid,side,{"A A","AsA"," A "},Item::ironIngot,Item(chest))) return {hopper,1};
+    if (match(grid,side,{"A A"," A "},Item::ironIngot)) return {Item::bucket,1};
+    if (match(grid,side,{"AAA","sss"},Item(wool),wood)) return {bed,1};
+    if (match(grid,side,{"AAA","AAA","AAA"},Item(glass))) return {pane,17};
+    if (match(grid,side,{"AAA","AAA","AAA"},Item(leaves))) return {Item::rope,1};
+    if (match(grid,side,{" As","A s"," As"},Item::stick,Item::rope) ||
+        match(grid,side,{"sA ","s A","sA "},Item::stick,Item::rope)) return {Item::bow,1};
+    for (const auto stoneTip : {Item(stone),Item(cobblestone)})
+        if (match(grid,side,{"Ass"},stoneTip,Item::stick) || match(grid,side,{"ssA"},stoneTip,Item::stick))
+            return {Item::arrow,4};
+    if (match(grid,side,{"AAA","AAA","AAA"},Item::coal)) return {coalBlock,1};
+    if (match(grid,side,{"A"},Item(coalBlock))) return {Item::coal,9};
+    for (unsigned ore=0;ore<5;++ore) {
+        const auto metal=Item(unsigned(Item::copperIngot)+ore);
+        if (match(grid,side,{"AAA","AAA","AAA"},metal))
+            return {Material(unsigned(copperBlock)+ore),1};
+        if (match(grid,side,{"A"},Item(unsigned(copperBlock)+ore))) return {metal,9};
+    }
     constexpr Pattern shapes[]{
         {"AAA"," s "," s "}, {"AA","As"," s"}, {"AA","sA","s "},
         {"A","s","s"}, {"AA"," s"," s"}, {"AA","s ","s "}, {"A","A","s"}
     };
     constexpr Item wooden[]{Item::woodPick, Item::woodAxe, Item::woodAxe, Item::woodShovel,
                             Item::woodHoe, Item::woodHoe, Item::woodSword};
-    constexpr Item stone[]{Item::pick, Item::stoneAxe, Item::stoneAxe, Item::stoneShovel,
+    constexpr Item stoneTools[]{Item::pick, Item::stoneAxe, Item::stoneAxe, Item::stoneShovel,
                            Item::stoneHoe, Item::stoneHoe, Item::stoneSword};
     for (int i = 0; i < 7; ++i) {
         if (match(grid, side, shapes[i], wood)) return {wooden[i], 1};
-        if (match(grid, side, shapes[i], cobble)) return {stone[i], 1};
+        if (match(grid, side, shapes[i], cobble)) return {stoneTools[i], 1};
+    }
+    constexpr unsigned toolIndex[]{0,1,1,2,3,3,4};
+    constexpr Pattern armor[]{ {"AAA","A A"}, {"A A","AAA","AAA"}, {"AAA","A A","A A"}, {"A A","A A"}, {"AA","AA"} };
+    for (unsigned ore=0;ore<6;++ore) {
+        const auto material=ore<5 ? Item(unsigned(Item::copperIngot)+ore) : Item::leather;
+        if (ore<5) for (unsigned i=0;i<7;++i)
+            if (match(grid,side,shapes[i],material)) return {Item(192+ore*5+toolIndex[i]),1};
+        for (unsigned part=0;part<5;++part)
+            if (match(grid,side,armor[part],material)) return {Item(ore<5?224+ore*5+part:250+part),1};
     }
     return {};
 }
@@ -88,6 +118,10 @@ int fuelUses(Item item) {
     return 0;
 }
 Stack smelt(Item item) {
+    if (item>=Item::rawCopper && item<=Item::rawDiamond)
+        return {Item(unsigned(Item::copperIngot)+unsigned(item)-unsigned(Item::rawCopper)),1};
+    if (item==Item(Material::wetSand)) return {Material::sand,1};
+    if (item==Item(Material::sand)) return {Material::glass,1};
     if (item == Item(Material::timber)) return {Item::charcoal, 1};
     if (item == Item(Material::cobblestone)) return {Material::stone, 1};
     return {};

@@ -3,7 +3,7 @@
 #include "drops.hpp"
 
 namespace darkcraft {
-enum class MenuButton { leftDown, leftUp, rightDown, rightMove, rightUp, cancel };
+enum class MenuButton { leftDown, leftUp, rightDown, rightMove, rightUp, cancel, quickMove };
 
 class InventoryMenu {
 public:
@@ -11,6 +11,12 @@ public:
     bool action(MenuButton button, int x, int y, const InventoryLayout& layout,
                 Storage& inventory, DropField& drops, Vec3 feet) {
         const int slot = layout.at(x, y);
+        if (button == MenuButton::quickMove) {
+            cancelGesture();
+            if constexpr (requires { inventory.quickMove(slot); })
+                if (slot >= 0 && !inventory.carried.count) inventory.quickMove(slot);
+            return true;
+        }
         if (button == MenuButton::cancel) {
             cancelGesture();
             return true;
@@ -33,7 +39,7 @@ public:
                 lastX_ = x;
                 lastY_ = y;
                 if (slot >= 0) paintSlot(slot, inventory);
-            } else if (slot >= 0) inventory.deposit(slot, true);
+            } else if (slot >= 0) inventory.deposit(slot, button == MenuButton::rightDown);
             else if (!layout.contains(x, y)) return discard(inventory, drops, feet);
         } else if (slot >= 0) {
             const bool half = button == MenuButton::rightDown;

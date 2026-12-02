@@ -12,16 +12,46 @@ namespace darkcraft {
 enum class Item : unsigned {
     empty = 0, pick = 128, helmet, armor, legs, boots, gloves, coal, charcoal, stick,
     woodPick = 144, woodAxe, woodShovel, woodHoe, woodSword,
-    stoneAxe, stoneShovel, stoneHoe, stoneSword
+    stoneAxe, stoneShovel, stoneHoe, stoneSword,
+    rawCopper=160,rawIron,rawGold,rawSapphire,rawDiamond,
+    copperIngot,ironIngot,goldIngot,sapphire,diamond,
+    seeds,sheepMeat,cowMeat,leather,rope,bow,arrow,bucket,waterBucket,lavaBucket,
+    metalTools=192, metalArmor=224, leatherArmor=250
 };
 static_assert(unsigned(Material::count) <= unsigned(Item::pick));
 constexpr Material materialOf(Item item) {
     return unsigned(item) < unsigned(Material::count) ? Material(item) : Material::air;
 }
+constexpr bool metalTool(Item item) { return unsigned(item)>=192 && unsigned(item)<217; }
+constexpr bool craftedArmor(Item item) { return (unsigned(item)>=224 && unsigned(item)<249) ||
+                                                   (unsigned(item)>=250 && unsigned(item)<255); }
 constexpr bool validItem(Item item) {
-    return materialOf(item) != Material::air || (item >= Item::pick && item <= Item::stick) || (item >= Item::woodPick && item <= Item::stoneSword);
+    return materialOf(item) != Material::air || (item >= Item::pick && item <= Item::stick) || (item >= Item::woodPick && item <= Item::stoneSword) || (item>=Item::rawCopper && item<=Item::lavaBucket) ||
+           metalTool(item) || craftedArmor(item);
 }
 constexpr std::string_view itemName(Item item) {
+    constexpr std::string_view names[]{
+        "Raw copper","Raw iron","Raw gold","Rough sapphire","Rough diamond","Copper ingot","Iron ingot",
+        "Gold ingot","Sapphire","Diamond","Seeds","Mutton","Beef","Leather","Rope","Bow","Arrow",
+        "Bucket","Water bucket","Lava bucket"
+    };
+    constexpr std::string_view tools[5][5]{
+        {"Copper pick","Copper axe","Copper shovel","Copper hoe","Copper sword"},
+        {"Iron pick","Iron axe","Iron shovel","Iron hoe","Iron sword"},
+        {"Gold pick","Gold axe","Gold shovel","Gold hoe","Gold sword"},
+        {"Sapphire pick","Sapphire axe","Sapphire shovel","Sapphire hoe","Sapphire sword"},
+        {"Diamond pick","Diamond axe","Diamond shovel","Diamond hoe","Diamond sword"}};
+    constexpr std::string_view armor[6][5]{
+        {"Copper helmet","Copper armor","Copper legs","Copper boots","Copper gloves"},
+        {"Iron helmet","Iron armor","Iron legs","Iron boots","Iron gloves"},
+        {"Gold helmet","Gold armor","Gold legs","Gold boots","Gold gloves"},
+        {"Sapphire helmet","Sapphire armor","Sapphire legs","Sapphire boots","Sapphire gloves"},
+        {"Diamond helmet","Diamond armor","Diamond legs","Diamond boots","Diamond gloves"},
+        {"Leather helmet","Leather armor","Leather legs","Leather boots","Leather gloves"}};
+    if (item>=Item::rawCopper && item<=Item::lavaBucket) return names[unsigned(item)-unsigned(Item::rawCopper)];
+    if (metalTool(item)) return tools[(unsigned(item)-192)/5][(unsigned(item)-192)%5];
+    if (craftedArmor(item)) return unsigned(item)>=250 ? armor[5][unsigned(item)-250] :
+        armor[(unsigned(item)-224)/5][(unsigned(item)-224)%5];
     switch (item) {
     case Item::charcoal: return "Charcoal";
     case Item::stick: return "Stick";
@@ -45,7 +75,12 @@ constexpr std::string_view itemName(Item item) {
     }
 }
 constexpr Item miningYield(Material material) {
+    if (torch(material)) return Item(permanentTorch(material) ? Material::eternalTorch : Material::ember);
+    if (material>=Material::copperOre && material<=Material::diamondOre)
+        return Item(unsigned(Item::rawCopper)+unsigned(material)-unsigned(Material::copperOre));
     switch (material) {
+    case Material::burningCoal: return Item(Material::coalBlock);
+    case Material::wildGrass: return Item::seeds;
     case Material::stone: return Item(Material::cobblestone);
     case Material::grass: return Item(Material::soil);
     case Material::furnaceLit: return Item(Material::furnace);
@@ -55,6 +90,8 @@ constexpr Item miningYield(Material material) {
     }
 }
 constexpr Tool itemTool(Item item) {
+    constexpr Tool kinds[]{Tool::pick,Tool::axe,Tool::shovel,Tool::hoe,Tool::sword};
+    if (metalTool(item)) return kinds[(unsigned(item)-192)%5];
     switch (item) {
     case Item::pick: case Item::woodPick: return Tool::pick;
     case Item::woodAxe: case Item::stoneAxe: return Tool::axe;
@@ -65,6 +102,7 @@ constexpr Tool itemTool(Item item) {
     }
 }
 constexpr int toolTier(Item item) {
+    if (metalTool(item)) return 3 + int((unsigned(item)-192)/5);
     if (item == Item::pick || (item >= Item::stoneAxe && item <= Item::stoneSword)) return 2;
     return itemTool(item) != Tool::hand ? 1 : 0;
 }
@@ -72,23 +110,30 @@ constexpr int toolTier(Item item) {
 struct Stack {
     Item item = Item::empty;
     unsigned count = 0;
+    unsigned wear = 0;
     constexpr Stack() = default;
-    constexpr Stack(Item id, unsigned quantity) : item(id), count(quantity) {}
+    constexpr Stack(Item id, unsigned quantity, unsigned used = 0) : item(id), count(quantity), wear(used) {}
     constexpr Stack(Material id, unsigned quantity) : Stack(Item(id), quantity) {}
     constexpr Material material() const { return materialOf(item); }
     constexpr bool operator==(const Stack&) const = default;
 };
 constexpr unsigned stackLimit(Item item) {
-    return materialOf(item) == Material::air && !(item >= Item::coal && item <= Item::stick) ? 1u : std::numeric_limits<unsigned>::max();
+    return materialOf(item) == Material::air && !(item >= Item::coal && item <= Item::stick)
+        && !(item>=Item::rawCopper && item<=Item::rope) && item!=Item::arrow ? 1u : std::numeric_limits<unsigned>::max();
+}
+constexpr unsigned durability(Item item) {
+    return itemTool(item)==Tool::hand ? 0u : toolTier(item)==1 ? 60u : toolTier(item)==2 ? 132u : 240u+60u*toolTier(item);
 }
 constexpr bool validStack(Stack stack) {
-    return stack.count ? validItem(stack.item) && stack.count <= stackLimit(stack.item)
+    return stack.count ? validItem(stack.item) && stack.count <= stackLimit(stack.item) &&
+                         (stack.wear==0 || stack.wear<durability(stack.item))
                        : stack.item == Item::empty;
 }
 
 inline void transfer(Stack& from, Stack& to, unsigned limit) {
     if (!from.count || (to.count && to.item != from.item) || to.count >= limit) return;
     const auto amount = std::min(from.count, limit - to.count);
+    if (!to.count) to.wear = from.wear;
     to.item = from.item;
     to.count += amount;
     from.count -= amount;
@@ -110,6 +155,13 @@ public:
         collect(stack, true);
         collect(stack, false);
         return stack.count == 0;
+    }
+    bool damageTool() {
+        auto& slot=stacks_[selected_];
+        const auto limit=durability(slot.item);
+        if (!limit || ++slot.wear<limit) return false;
+        slot={};
+        return true;
     }
     bool consume() {
         auto& slot = stacks_[selected_];
@@ -144,7 +196,10 @@ public:
     static bool accepts(int index, Stack stack) {
         if (!validStack(stack)) return false;
         if (!stack.count || index <= equipmentStart) return true;
-        return index < slots && stack.item == Item(unsigned(Item::helmet) + index - equipmentStart - 1);
+        const int part=index-equipmentStart-1;
+        return index < slots && (stack.item == Item(unsigned(Item::helmet)+part) ||
+            (craftedArmor(stack.item) && int(unsigned(stack.item)>=250 ? unsigned(stack.item)-250 :
+                                             (unsigned(stack.item)-224)%5)==part));
     }
     bool restore(int index, Stack stack) {
         if (index < 0 || index >= slots || !accepts(index, stack)) return false;
@@ -160,12 +215,21 @@ public:
             }
         }
     }
+    void quickCollect(Stack& source, bool intoHotbar, bool intoBag) {
+        for (bool merge : {true,false}) {
+            if (intoHotbar) hotbar.collect(source,merge);
+            if (intoBag) for (auto& slot : storage_) {
+                if (!source.count) return;
+                if (bool(slot.count)==merge) transfer(source,slot,stackLimit(source.item));
+            }
+        }
+    }
     void lift(int index, bool half) {
         if (carried.count) return;
         auto& source = slot(index);
         if (!source.count) return;
         const auto amount = half ? source.count / 2 + source.count % 2 : source.count;
-        carried = {source.item, amount};
+        carried = {source.item, amount, source.wear};
         source.count -= amount;
         if (!source.count) source = {};
     }

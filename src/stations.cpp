@@ -1,6 +1,66 @@
 #include "stations.hpp"
 
 namespace darkcraft {
+namespace {
+bool moveOne(Stack& source,Stack& target) {
+    if (!source.count) return false;
+    Stack one{source.item,1,source.wear};
+    transfer(one,target,stackLimit(one.item));
+    if (one.count) return false;
+    if (--source.count==0) source={};
+    return true;
+}
+bool storeOne(Stack& source,StationState& destination,int limit) {
+    for (bool merge:{true,false})
+        for(int i=0;i<limit;++i) if(bool(destination.chest[i].count)==merge &&
+            moveOne(source,destination.chest[i])) return true;
+    return false;
+}
+}
+void tickHoppers(const World& world,StationBook& book,DropField& drops) {
+    std::vector<Cell> hoppers;
+    for(const auto& [cell,entry]:book)
+        if(entry.kind==Material::hopper && world.get(cell)==Material::hopper) hoppers.push_back(cell);
+    for(const auto cell:hoppers) {
+        auto& state=book.at(cell);
+        const auto dir=state.direction;
+        const Cell out{cell.x+dir.x,cell.y+dir.y,cell.z+dir.z};
+        const auto target=world.get(out);
+        if(target==Material::chest||target==Material::hopper||target==Material::furnace||target==Material::furnaceLit) {
+            auto& destination=stationAt(book,out,target);
+            for(int i=0;i<5;++i) {
+                auto& item=state.chest[i];
+                if(!item.count) continue;
+                if(target==Material::chest||target==Material::hopper) {
+                    if(storeOne(item,destination,target==Material::hopper?5:chestSize)) break;
+                    if(target==Material::chest)
+                        if(const auto other=chestPartner(world,out))
+                            if(storeOne(item,stationAt(book,*other,Material::chest),chestSize)) break;
+                } else if(dir.y==-1 && smelt(item.item).count) {
+                    if(moveOne(item,destination.furnace.slots[0])) break;
+                } else if(dir.y==0 && dir.z==-1 && fuelUses(item.item)) {
+                    if(moveOne(item,destination.furnace.slots[1])) break;
+                }
+            }
+        }
+        const Cell above{cell.x,cell.y+1,cell.z};
+        const auto sourceType=world.get(above);
+        if(sourceType==Material::chest||sourceType==Material::hopper||sourceType==Material::furnace||sourceType==Material::furnaceLit) {
+            auto& source=stationAt(book,above,sourceType);
+            if(source.kind==Material::furnace) storeOne(source.furnace.slots[2],state,5);
+            else {
+                bool moved=false;
+                for(int i=0;i<(source.kind==Material::hopper?5:chestSize);++i)
+                    if(storeOne(source.chest[i],state,5)) {moved=true;break;}
+                if(!moved && source.kind==Material::chest)
+                    if(const auto other=chestPartner(world,above))
+                        for(auto& slot:stationAt(book,*other,Material::chest).chest)
+                            if(storeOne(slot,state,5)) break;
+            }
+        } else drops.collectAt(above,state.chest,5);
+    }
+}
+
 std::optional<Cell> chestPartner(const World& world, Cell chest) {
     auto first = [&](Cell c) -> std::optional<Cell> {
         for (const auto d : {Cell{-1,0,0}, Cell{0,0,-1}, Cell{0,0,1}, Cell{1,0,0}}) {
@@ -20,6 +80,7 @@ bool StationInventory::available(int extra) const {
     return !crafting() || extra == menu.side() || extra % menu.columns() < menu.side();
 }
 Stack& StationInventory::extraSlot(int extra) {
+    if (menu.kind==Material::hopper) return stationAt(stations,menu.block,menu.kind).chest[extra];
     if (menu.kind == Material::chest) {
         const auto c = extra < chestSize ? menu.block : *menu.paired;
         return stationAt(stations, c, Material::chest).chest[extra % chestSize];
@@ -32,6 +93,48 @@ Stack StationInventory::at(int extra) {
     if (crafting() && isOutput(extra)) return recipe(menu.grid(), menu.side());
     return extraSlot(extra);
 }
+void StationInventory::quickMove(int index) {
+    if (index >= Inventory::slots) {
+        const int extra = index - Inventory::slots;
+        if (!available(extra)) return;
+        if (crafting() && isOutput(extra)) {
+            // Preview on a copy so a partially fitting result cannot spend ingredients.
+            auto result = recipe(menu.grid(), menu.side());
+            if (!result.count) return;
+            auto candidate = player;
+            candidate.quickCollect(result,true,true);
+            if (result.count) return;
+            Stack spent;
+            if (takeRecipe(menu.grid(),menu.side(),spent)) player = std::move(candidate);
+        } else {
+            auto& source = extraSlot(extra);
+            player.quickCollect(source,true,true);
+        }
+        return;
+    }
+
+    auto source = player.at(index);
+    if (!source.count) return;
+    if (menu.kind == Material::chest || menu.kind == Material::hopper) {
+        for (bool merge : {true,false})
+            for (int j=0;j<menu.count() && source.count;++j) {
+                auto& target = extraSlot(j);
+                if (bool(target.count)==merge) transfer(source,target,stackLimit(source.item));
+            }
+    } else if (menu.kind == Material::furnace) {
+        const int target = fuelUses(source.item) ? 1 : 0;
+        if (target != 0 || smelt(source.item).count) {
+            auto& slot = extraSlot(target);
+            transfer(source,slot,stackLimit(source.item));
+        }
+    } else if (index < Inventory::equipmentStart) {
+        player.quickCollect(source,index >= Hotbar::slots,index < Hotbar::slots);
+    } else {
+        player.quickCollect(source,true,true);
+    }
+    player.restore(index,source);
+}
+
 void StationInventory::lift(int index, bool half) {
     if (index < Inventory::slots) {
         player.lift(index, half);

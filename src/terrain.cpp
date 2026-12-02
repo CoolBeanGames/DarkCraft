@@ -81,6 +81,32 @@ void depositCoal(TerrainColumn& column, std::uint32_t seed, ChunkKey key) {
     }
     for (int i = chunkSize * chunkSize; remaining && i < columnCells; ++i) vein(i);
 }
+void depositRareOres(TerrainColumn& column,std::uint32_t seed,ChunkKey key) {
+    struct Vein { Material type; int low, high, chance, count; };
+    constexpr Vein ores[]{
+        {Material::copperOre,-12,9,95,8},{Material::ironOre,-29,-4,83,6},
+        {Material::goldOre,-47,-18,57,4},{Material::sapphireOre,-56,-33,39,3},
+        {Material::diamondOre,-61,-49,25,2}};
+    for (int ore=0;ore<5;++ore) {
+        const auto spec=ores[ore];
+        auto roll=hash(seed+733+unsigned(ore)*37,key.x,0,key.z);
+        if (roll%100>=unsigned(spec.chance)) continue;
+        auto next=[&]{roll=1664525u*roll+1013904223u;return roll;};
+        int remaining=1+int(next()%spec.count);
+        for (int attempt=0;attempt<48 && remaining;++attempt) {
+            const int x=int((next()>>9)%8),z=int((next()>>14)%8);
+            const int y=spec.low+int((next()>>8)%(spec.high-spec.low+1));
+            auto add=[&](int a,int b,int c){
+                if (!remaining || a<0 || a>=8 || c<0 || c>=8 || b<spec.low || b>spec.high) return;
+                auto& block=column.blocks[columnIndex(a,b,c)];
+                if (block==Material::stone) { block=spec.type; --remaining; }
+            };
+            if (column.blocks[columnIndex(x,y,z)]!=Material::stone) continue;
+            add(x,y,z);
+            add(x+1,y,z);add(x,y,z+1);add(x,y-1,z);add(x-1,y,z);add(x,y,z-1);add(x,y+1,z);
+        }
+    }
+}
 }
 
 Biome biomeAt(std::uint32_t seed, int x, int z) {
@@ -131,12 +157,26 @@ TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key) {
     }
 
     depositCoal(column, seed, key);
+    depositRareOres(column,seed,key);
+    for (int z=0;z<chunkSize;++z) for (int x=0;x<chunkSize;++x) {
+        const int wx=ox+x,wz=oz+z, y=surfaceAt(seed,wx,wz);
+        if (hash(seed+903,wx,0,wz)%9==0 && (std::abs(wx)>2 || std::abs(wz)>2) &&
+            column.blocks[columnIndex(x,y,z)]==Material::grass)
+            column.blocks[columnIndex(x,y+1,z)]=Material::wildGrass;
+    }
+
+    for(const auto marker:{ChunkKey{-6,7},ChunkKey{-10,10}}) {
+        if (chunkAt(marker.x,marker.z)!=key) continue;
+        const int y=surfaceAt(seed,marker.x,marker.z);
+        column.blocks[columnIndex(marker.x-ox,y+1,marker.z-oz)]=
+            marker.x==-6 ? Material::waterSource : Material::lavaSource;
+    }
 
     // Consider roots beyond the column so a canopy is independent of load order.
     auto plant = [&](int x, int y, int z, Material material) {
         if (x < ox || x >= ox + chunkSize || z < oz || z >= oz + chunkSize || y >= maxY) return;
         auto& cell = column.blocks[columnIndex(x - ox, y, z - oz)];
-        if (cell == Material::air || (cell == Material::leaves && material == Material::timber))
+        if (cell == Material::air || cell == Material::wildGrass || (cell == Material::leaves && material == Material::timber))
             cell = material;
     };
     for (int rz = oz - 3; rz < oz + chunkSize + 3; ++rz) {

@@ -11,9 +11,14 @@ inline float fallDamage(double depth) {
 }
 inline float miningRate(Material target, Item item) {
     const auto tool = itemTool(item);
+    const int tier=toolTier(item);
+    if (target==Material::obsidian && (tool!=Tool::pick || tier<4)) return 0;
+    if (target>=Material::copperOre && target<=Material::diamondOre &&
+        (tool!=Tool::pick || tier<(target<=Material::ironOre ? 2 : 4))) return 0;
+    if (target==Material::obsidian) return 3.f + tier*.35f;
     if (target == Material::coalOre && (tool != Tool::pick || toolTier(item) < 2)) return 0;
     const auto& def = block(target);
-    if (tool != Tool::hand && tool == def.preferredTool) return toolTier(item) == 2 ? 26.f : 17.f;
+    if (tool != Tool::hand && tool == def.preferredTool) return tier==1 ? 17.f : 18.f + 4.f*tier;
     if (target == Material::leaves) return 10.f;
     return def.preferredTool == Tool::pick ? 5.f : 8.f;
 }
@@ -26,17 +31,21 @@ struct Combat {
     std::optional<Vec3> enemy;
     float health = 18, playerCooldown = 0, enemyCooldown = 0, respawn = 14;
     int spawnSide = 0;
+    Vec3 enemyImpulse{}, playerImpulse{};
+    float hitFlash = 0;
 
-    bool attack(const World& world, Vec3 eye, Vec3 aim, Item held) {
+    bool attack(const World& world, Vec3 eye, Vec3 aim, Item held, bool arrow = false) {
         if (!enemy) return false;
         const Vec3 target{enemy->x - eye.x, enemy->y + .85 - eye.y, enemy->z - eye.z};
         const double distance = target.x*aim.x + target.y*aim.y + target.z*aim.z;
         const double lateral = target.x*target.x + target.y*target.y + target.z*target.z - distance*distance;
-        if (distance <= 0 || distance > 3.25 || lateral > .55 ||
+        if (distance <= 0 || distance > (arrow ? 24 : 3.25) || lateral > .55 ||
             world.trace(eye, aim, float(distance), true)) return false;
         if (playerCooldown <= 0) {
             playerCooldown = .4f;
-            health -= attackDamage(held);
+            health -= arrow ? 7.f : attackDamage(held);
+            enemyImpulse = {aim.x*5.0,0,aim.z*5.0};
+            hitFlash = .22f;
             if (health <= 0) { enemy.reset(); respawn = 25; }
         }
         return true;
@@ -45,6 +54,7 @@ struct Combat {
     void tick(const World& world, Vec3 feet, bool daytime, float seconds, float& playerHealth) {
         playerCooldown = std::max(0.f, playerCooldown - seconds);
         enemyCooldown = std::max(0.f, enemyCooldown - seconds);
+        hitFlash = std::max(0.f,hitFlash-seconds);
         if (!world.outdoors() || daytime) { enemy.reset(); return; }
         if (!enemy) {
             respawn -= seconds;
@@ -66,9 +76,14 @@ struct Combat {
         const double dx = feet.x-p.x, dz = feet.z-p.z;
         const double distance = std::hypot(dx,dz);
         if (distance > 24) { enemy.reset(); respawn = 8; return; }
+        const auto displaced = p + enemyImpulse * seconds;
+        if (!world.overlaps(displaced)) p = displaced;
+        enemyImpulse = enemyImpulse * std::max(0.f,1.f-seconds*9.f);
         if (distance < 1.15 && std::abs(feet.y-p.y) < 1.4 && enemyCooldown == 0 &&
             !world.trace({p.x,p.y+.7,p.z},{dx/std::max(distance,.001),0,dz/std::max(distance,.001)},float(distance),true)) {
             playerHealth = std::max(0.f, playerHealth - 10);
+            const double length = std::max(distance,.001);
+            playerImpulse = {dx/length*6.,0,dz/length*6.};
             enemyCooldown = 1.f;
         }
         if (distance > .65) {

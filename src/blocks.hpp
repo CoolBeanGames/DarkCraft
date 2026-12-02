@@ -8,7 +8,8 @@ namespace darkcraft {
 enum class Material : std::uint8_t {
     air, slate, limestone, ironstone, timber, books, growth, ember,
     soil, grass, sand, leaves, stone, cobblestone, gravel, coalOre, planks, craftingTable, chest, furnace, furnaceLit,
-    door, doorOpen, ladder, woodStairs, stoneStairs, stoneBrick, doorUpper, doorUpperOpen, count
+    door, doorOpen, ladder, woodStairs, stoneStairs, stoneBrick, doorUpper, doorUpperOpen,
+    copperOre, ironOre, goldOre, sapphireOre, diamondOre, copperBlock, ironBlock, goldBlock, sapphireBlock, diamondBlock, fence, eternalTorch, hopper, glass, pane, wool, bed, wildGrass, sapling, obsidian, wallTorchXPos, wallTorchXNeg, wallTorchZPos, wallTorchZNeg, eternalWallXPos, eternalWallXNeg, eternalWallZPos, eternalWallZNeg, waterSource, water1, water2, water3, water4, water5, water6, water7, water8, water9, water10, lavaSource, lava1, lava2, lava3, lava4, lava5, lava6, lava7, lava8, lava9, lava10, wetSand, coalBlock, burningCoal, fire, count
 };
 enum class Tool : std::uint8_t { hand, pick, axe, shovel, hoe, sword };
 
@@ -56,6 +57,60 @@ inline constexpr std::array<BlockDefinition, int(Material::count)> catalog{{
     {"Stone brick",25,14,2,0,Tool::pick,Material::air,{.52f,.51f,.48f},0,0},
     {"Door",6,8,1,0,Tool::axe,Material::air,{.55f,.34f,.18f},0,0},
     {"Open door",6,8,1,0,Tool::axe,Material::air,{.55f,.34f,.18f},0,0},
+    {"Copper ore", 8, 12, 0, 0, Tool::pick, Material::air, { .61f,.40f,.30f}, 0, 0},
+    {"Iron ore", 8, 12, 0, 0, Tool::pick, Material::air, {.53f,.49f,.43f}, 0, 0},
+    {"Gold ore", 8, 12, 0, 0, Tool::pick, Material::air, {.67f,.54f,.29f}, 0, 0},
+    {"Sapphire ore", 8, 12, 0, 0, Tool::pick, Material::air, {.33f,.44f,.67f}, 0, 0},
+    {"Diamond ore", 8, 12, 0, 0, Tool::pick, Material::air, {.37f,.62f,.62f}, 0, 0},
+    {"Copper block", 8, 12, 0, 0, Tool::pick, Material::air, {.77f,.41f,.24f}, 0, 0},
+    {"Iron block", 8, 12, 0, 0, Tool::pick, Material::air, {.65f,.65f,.62f}, 0, 0},
+    {"Gold block", 8, 12, 0, 0, Tool::pick, Material::air, {.83f,.69f,.23f}, 0, 0},
+    {"Sapphire block", 8, 12, 0, 0, Tool::pick, Material::air, {.23f,.35f,.79f}, 0, 0},
+    {"Diamond block", 8, 12, 0, 0, Tool::pick, Material::air, {.35f,.75f,.71f}, 0, 0},
+    {"Wood fence", 8, 6, 0, 0, Tool::axe, Material::air, {.53f,.37f,.21f}, 0, 0},
+    {"Permanent torch", 8, 6, 0, 0, Tool::hand, Material::air, {1.f,.78f,.40f}, 1.2, 13},
+    {"Hopper", 8, 12, 0, 0, Tool::pick, Material::air, {.31f,.33f,.35f}, 0, 0},
+    {"Glass", 8, 6, 0, 0, Tool::hand, Material::air, {.62f,.82f,.83f}, 0, 0},
+    {"Glass pane", 8, 6, 0, 0, Tool::hand, Material::air, {.63f,.82f,.84f}, 0, 0},
+    {"Wool", 8, 6, 0, 0, Tool::hand, Material::air, {.78f,.75f,.68f}, 0, 0},
+    {"Bed", 8, 6, 0, 0, Tool::axe, Material::air, {.61f,.20f,.19f}, 0, 0},
+    {"Tall grass", 8, 6, 0, 0, Tool::hand, Material::air, {.34f,.51f,.24f}, 0, 0},
+    {"Sapling", 8, 6, 0, 0, Tool::hand, Material::air, {.28f,.49f,.24f}, 0, 0},
+    {"Obsidian", 8, 32, 0, 0, Tool::pick, Material::air, {.19f,.14f,.26f}, 0, 0},
+    {"Wall torch east", 8, 6, 0, 0, Tool::hand, Material::air, {1.f,.63f,.24f}, 1, 9},
+    {"Wall torch west", 8, 6, 0, 0, Tool::hand, Material::air, {1.f,.63f,.24f}, 1, 9},
+    {"Wall torch south", 8, 6, 0, 0, Tool::hand, Material::air, {1.f,.63f,.24f}, 1, 9},
+    {"Wall torch north", 8, 6, 0, 0, Tool::hand, Material::air, {1.f,.63f,.24f}, 1, 9},
+    {"Permanent wall torch east", 8, 6, 0, 0, Tool::hand, Material::air, {1.f,.78f,.40f}, 1.2, 13},
+    {"Permanent wall torch west", 8, 6, 0, 0, Tool::hand, Material::air, {1.f,.78f,.40f}, 1.2, 13},
+    {"Permanent wall torch south", 8, 6, 0, 0, Tool::hand, Material::air, {1.f,.78f,.40f}, 1.2, 13},
+    {"Permanent wall torch north", 8, 6, 0, 0, Tool::hand, Material::air, {1.f,.78f,.40f}, 1.2, 13},
+    {"Water source", 8, 6, 0, 0, Tool::hand, Material::air, {.19f,.35f,.59f}, 0, 0},
+    {"Flowing water 10%", 8, 6, 0, 0, Tool::hand, Material::air, {.20f,.42f,.63f}, 0, 0},
+    {"Flowing water 20%", 8, 6, 0, 0, Tool::hand, Material::air, {.20f,.42f,.63f}, 0, 0},
+    {"Flowing water 30%", 8, 6, 0, 0, Tool::hand, Material::air, {.20f,.42f,.63f}, 0, 0},
+    {"Flowing water 40%", 8, 6, 0, 0, Tool::hand, Material::air, {.20f,.42f,.63f}, 0, 0},
+    {"Flowing water 50%", 8, 6, 0, 0, Tool::hand, Material::air, {.20f,.42f,.63f}, 0, 0},
+    {"Flowing water 60%", 8, 6, 0, 0, Tool::hand, Material::air, {.20f,.42f,.63f}, 0, 0},
+    {"Flowing water 70%", 8, 6, 0, 0, Tool::hand, Material::air, {.20f,.42f,.63f}, 0, 0},
+    {"Flowing water 80%", 8, 6, 0, 0, Tool::hand, Material::air, {.20f,.42f,.63f}, 0, 0},
+    {"Flowing water 90%", 8, 6, 0, 0, Tool::hand, Material::air, {.20f,.42f,.63f}, 0, 0},
+    {"Flowing water 100%", 8, 6, 0, 0, Tool::hand, Material::air, {.20f,.42f,.63f}, 0, 0},
+    {"Lava source", 8, 6, 0, 38, Tool::hand, Material::air, {1.f,.37f,.08f}, 0.8, 7},
+    {"Flowing lava 10%", 8, 6, 0, 38, Tool::hand, Material::air, {1.f,.31f,.06f}, 0.65, 6},
+    {"Flowing lava 20%", 8, 6, 0, 38, Tool::hand, Material::air, {1.f,.31f,.06f}, 0.65, 6},
+    {"Flowing lava 30%", 8, 6, 0, 38, Tool::hand, Material::air, {1.f,.31f,.06f}, 0.65, 6},
+    {"Flowing lava 40%", 8, 6, 0, 38, Tool::hand, Material::air, {1.f,.31f,.06f}, .65, 6},
+    {"Flowing lava 50%", 8, 6, 0, 38, Tool::hand, Material::air, {1.f,.31f,.06f}, .65, 6},
+    {"Flowing lava 60%", 8, 6, 0, 38, Tool::hand, Material::air, {1.f,.31f,.06f}, .65, 6},
+    {"Flowing lava 70%", 8, 6, 0, 38, Tool::hand, Material::air, {1.f,.31f,.06f}, .65, 6},
+    {"Flowing lava 80%", 8, 6, 0, 38, Tool::hand, Material::air, {1.f,.31f,.06f}, .65, 6},
+    {"Flowing lava 90%", 8, 6, 0, 38, Tool::hand, Material::air, {1.f,.31f,.06f}, .65, 6},
+    {"Flowing lava 100%", 8, 6, 0, 38, Tool::hand, Material::air, {1.f,.31f,.06f}, .65, 6},
+    {"Wet sand",17,5,0,0,Tool::shovel,Material::air,{.47f,.39f,.26f},0,0},
+    {"Coal block",18,12,1,0,Tool::pick,Material::air,{.24f,.22f,.20f},0,0},
+    {"Burning coal",18,12,1,17,Tool::pick,Material::air,{.78f,.39f,.14f},1,10},
+    {"Fire",0,1,0,24,Tool::hand,Material::air,{1.f,.43f,.08f},.85f,9},
 }};
 
 constexpr const BlockDefinition& block(Material material) { return catalog[int(material)]; }
@@ -67,10 +122,34 @@ constexpr bool isDoor(Material m) {
 constexpr bool openDoor(Material m) { return m == Material::doorOpen || m == Material::doorUpperOpen; }
 constexpr bool upperDoor(Material m) { return m == Material::doorUpper || m == Material::doorUpperOpen; }
 constexpr bool stairs(Material m) { return m == Material::woodStairs || m == Material::stoneStairs; }
-constexpr bool solid(Material m) { return m != Material::air && !openDoor(m) && m != Material::ladder; }
+constexpr bool liquid(Material m) { return m>=Material::waterSource && m<=Material::lava10; }
+constexpr bool sourceFluid(Material m) { return m==Material::waterSource || m==Material::lavaSource; }
+constexpr bool lava(Material m) { return m>=Material::lavaSource && m<=Material::lava10; }
+constexpr bool water(Material m) { return liquid(m)&&!lava(m); }
+constexpr int fluidStrength(Material m) {
+    return sourceFluid(m) ? 10 : int(m)-int(lava(m)?Material::lavaSource:Material::waterSource);
+}
+constexpr bool flammable(Material m) {
+    return block(m).preferredTool==Tool::axe || m==Material::chest || m==Material::craftingTable ||
+           m==Material::wool || m==Material::wildGrass || m==Material::sapling;
+}
+constexpr bool torch(Material m) {
+    return m==Material::ember || m==Material::eternalTorch ||
+           (m>=Material::wallTorchXPos && m<=Material::eternalWallZNeg);
+}
+constexpr bool permanentTorch(Material m) {
+    return m==Material::eternalTorch || (m>=Material::eternalWallXPos && m<=Material::eternalWallZNeg);
+}
+constexpr bool plant(Material m) { return m==Material::wildGrass || m==Material::sapling; }
+constexpr bool solid(Material m) {
+    return m != Material::air && !openDoor(m) && m!=Material::ladder && !torch(m) && !plant(m) && !liquid(m) && m!=Material::fire;
+}
+constexpr bool blocksLight(Material m) { return solid(m) && m!=Material::glass && m!=Material::pane; }
+constexpr bool shaped(Material m) { return torch(m) || plant(m) || liquid(m) || m==Material::fire || m==Material::pane ||
+    m==Material::fence || m==Material::bed || m==Material::hopper; }
 
 constexpr bool falls(Material material) {
-    return material == Material::sand || material == Material::gravel;
+    return material == Material::sand || material == Material::wetSand || material == Material::gravel;
 }
 
 struct BlockState {

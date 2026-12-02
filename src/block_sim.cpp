@@ -68,6 +68,9 @@ void World::scheduleColumn(ChunkKey key) {
             for (int y = minY + 1; y < maxY; ++y) {
                 const auto material = column->blocks[columnIndex(x, y, z)];
                 const Cell cell{ox + x, y, oz + z};
+                if (material==Material::leaves||material==Material::sapling||torch(material)) flora_.add(cell);
+                if (liquid(material)||material==Material::fire||material==Material::burningCoal)
+                    scheduleEnvironment(cell,material);
                 if (falls(material) && column->blocks[columnIndex(x, y - 1, z)] == Material::air)
                     gravity_.add(cell);
                 if (material == Material::soil && canGrassSpread(cell)) grass_.add(cell);
@@ -114,6 +117,6 @@ bool World::simulateBlocks(double elapsed, Vec3 feet) {
             changed = true;
         }
     }
-    return changed;
+    return simulateEnvironment(elapsed,feet) || changed;
 }
 }

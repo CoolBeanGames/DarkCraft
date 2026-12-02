@@ -53,7 +53,7 @@ void validateTerrain() {
         for (int x = -5; x <= 5; ++x) {
             const auto chunk = generateColumn(seed, {x, z});
             const int coal = int(std::ranges::count(chunk.blocks, Material::coalOre));
-            require(coal >= 4 && coal <= 16, "Generated coal quota was outside 4–16");
+            require(coal >= 4 && coal <= 16, "Generated coal quota was outside 4ï¿½16");
             if (firstCoal < 0) firstCoal = coal;
             variedQuota |= coal != firstCoal;
             gravel |= std::ranges::find(chunk.blocks, Material::gravel) != chunk.blocks.end();
@@ -106,6 +106,7 @@ void validatePersistence(const fs::path& root) {
         require(!world.overlaps(origin) && fs::exists(path), "Spawn or generated save is missing");
         require(world.overlaps({.5, 127, .5}) && world.overlaps({.5, -65, .5}) &&
                 !world.set({0, 128, 0}, Material::slate), "Height barriers failed");
+        require(world.set({0,9,0}, Material::stone), "Missing torch support fixture");
         require(world.set(placed, Material::ember) && !world.damage(placed, 1) && world.setStress(placed, 13),
                 "Unable to edit a loaded block");
         const Cell borderGrass{7, 27, 0}, borderDirt{8, 28, 0};
@@ -113,7 +114,8 @@ void validatePersistence(const fs::path& root) {
                 "Unable to set grass boundary fixture");
         for (int tick = 0; tick < 16; ++tick) world.simulateBlocks(2.5, origin);
         require(world.get(borderDirt) == Material::grass, "Grass failed to spread over a chunk seam");
-        require(world.lightsNear({1, 1}).size() == 1, "Emitter is missing across the chunk boundary");
+        require(std::ranges::any_of(world.lightsNear({1,1}),[&](const LightSource& light) { return light.cell==placed; }),
+                "Emitter is missing across the chunk boundary");
 
         for (int x : {8, 16, 24, 32, 40, 48, 56, 64}) {
             waitForWindow(world, {x + .5, 8, .5});
