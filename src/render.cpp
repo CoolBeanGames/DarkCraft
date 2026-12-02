@@ -226,7 +226,8 @@ void drawPause(unsigned font, int width, int height, int x, int y,
     if (page == PausePage::pause) {
         button(layout.buttons[0], "Resume");
         button(layout.buttons[1], "Options");
-        button(layout.buttons[2], "Save and quit");
+        button(layout.buttons[2], "Quit to title");
+        button(layout.buttons[3], "Quit to Windows");
     } else if (page == PausePage::options) {
         button(layout.buttons[0], "Graphics");
         button(layout.buttons[1], graphics.autoJump ? "Auto-jump   On" : "Auto-jump   Off");

@@ -31,8 +31,8 @@ std::string captureBug(const BugContext& context, const std::filesystem::path& r
         report.imbue(std::locale::classic());
         report << "{\n  \"schema\": 1,\n  \"id\": \"" << id
                << "\",\n  \"utc\": \"" << std::put_time(&utc, "%Y-%m-%dT%H:%M:%SZ")
-               << "\",\n  \"build\": \"" << DARKCRAFT_BUILD << "\",\n  \"seed\": " << World::defaultSeed
-               << ",\n  \"world\": \"" << (context.outdoors ? "overworld-7241" : "first-playable")
+               << "\",\n  \"build\": \"" << DARKCRAFT_BUILD << "\",\n  \"seed\": " << context.seed
+               << ",\n  \"world\": \"" << context.worldId
                << "\",\n  \"status\": \"new\",\n  \"severity\": null,"
                << "\n  \"position\": [" << context.feet.x << ", " << context.feet.y << ", " << context.feet.z
                << "],\n  \"yaw\": " << context.yaw << ",\n  \"pitch\": " << context.pitch

@@ -1,3 +1,4 @@
+#include "title.hpp"
 #include <windows.h>
 #include <windowsx.h>
 #include <objidl.h>
@@ -48,11 +49,19 @@ std::filesystem::path gameAssets() {
     return std::filesystem::path(path).parent_path()/"assets";
 }
 
+struct MiningProgress {
+    Cell target;
+    Material material;
+    Item item;
+    float damage=0;
+};
+
 struct Player {
     Vec3 feet{20.5f, 1.f, 7.5f};
     float yaw = 0, pitch = 0, verticalSpeed = 0;
     float health = 100;
     Inventory inventory;
+    std::optional<MiningProgress> mining;
     DropField drops;
     StationBook stations;
     StationMenu station;
@@ -148,9 +157,14 @@ struct Player {
 
 struct MenuClick { MenuButton button; int x, y; };
 
+enum class SessionExit { windows, title };
+constexpr int backToTitle=4;
+
 struct Input {
+    std::optional<SessionExit> exit;
     bool captured = false, detailed = true, dig = false, miningHeld = false, place = false, capture = false;
     unsigned bugCaptures = 0;
+    bool miningInterrupted = false;
     int selected = 0, wheelDelta = 0;
     bool flashlight = true, inventoryOpen = false, recapture = false, endMenu = false;
     std::vector<MenuClick> menuClicks;
@@ -168,6 +182,7 @@ void releaseMouse() {
     if (!input.captured) return;
     input.captured = false;
     input.miningHeld = false;
+    input.miningInterrupted = true;
     input.rightHeld=false;
     ClipCursor(nullptr);
     ShowCursor(TRUE);
@@ -228,7 +243,8 @@ void applyPauseClick(HWND window, int width, int height) {
     case PausePage::pause:
         if (hit(0)) pauseBack(window);
         if (hit(1)) input.pause = PausePage::options;
-        if (hit(2)) PostQuitMessage(0);
+        if (hit(2)) input.exit=SessionExit::title;
+        if (hit(3)) input.exit=SessionExit::windows;
         break;
     case PausePage::options:
         if (hit(0)) input.pause = PausePage::graphics;
@@ -298,6 +314,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             if (GetCapture() == window) ReleaseCapture();
         }
         input.miningHeld = false;
+        input.miningInterrupted = true;
         return 0;
     case WM_MOUSEWHEEL:
         input.wheelDelta += GET_WHEEL_DELTA_WPARAM(wparam);
@@ -369,7 +386,7 @@ struct Window {
         type.hInstance = instance;
         type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         type.lpszClassName = L"DarkCraftWindow";
-        if (!RegisterClassW(&type)) throw std::runtime_error("Could not register the game window.");
+        if (!RegisterClassW(&type) && GetLastError()!=ERROR_CLASS_ALREADY_EXISTS) throw std::runtime_error("Could not register the game window.");
         RECT size{0, 0, benchmark ? 1920 : 1280, benchmark ? 1080 : 720};
         const DWORD style = benchmark ? WS_POPUP : WS_OVERLAPPEDWINDOW;
         AdjustWindowRect(&size, style, FALSE);
@@ -509,15 +526,29 @@ void updateFurnaces(World& world, SceneRenderer& renderer, Player& player, float
     if (changed && !world.outdoors()) renderer.rebuild(world);
 }
 
+void updateMiningProgress(const World& world, Player& player, std::string& notice) {
+    const bool interrupted=std::exchange(input.miningInterrupted,false);
+    if (player.mining) {
+        const auto hit = input.miningHeld && !interrupted && !input.inventoryOpen &&
+            !input.dead && input.pause==PausePage::closed
+            ? world.trace(player.eye(),player.direction(),miningReach,false,true) : std::nullopt;
+        if (!hit || hit->block!=player.mining->target || world.get(hit->block)!=player.mining->material ||
+            player.inventory.at(input.selected).item!=player.mining->item) {
+            player.mining.reset();
+            if (notice.starts_with("Mining ")) notice.clear();
+        }
+    }
+}
+
 void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::string& notice, float seconds = .12f) {
     const auto hit = world.trace(player.eye(), player.direction(), dig ? miningReach : placementReach, false, dig);
-    if (!hit) return;
+    if (!hit) { if(dig) player.mining.reset(); return; }
     const auto held = player.inventory.hotbar.selectedStack();
     if (dig) {
         const auto target = world.get(hit->block);
-        if (liquid(target)) return;
-        const float rate = miningRate(target, held.item) * (world.waterAt(player.eye()) ? .5f : 1.f);
-        if (rate <= 0) { notice = target==Material::coalOre || target==Material::copperOre || target==Material::ironOre ?
+        if (liquid(target)) {player.mining.reset(); return;}
+        const float rate = .75f * miningRate(target, held.item) * (world.waterAt(player.eye()) ? .5f : 1.f);
+        if (rate <= 0) { player.mining.reset(); notice = target==Material::coalOre || target==Material::copperOre || target==Material::ironOre ?
             "Requires a stone pick" : "Requires an iron pick"; return; }
         const auto station = player.stations.find(hit->block);
         std::size_t dropCount = 1;
@@ -530,8 +561,14 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
             notice = "Too many loose items";
             return;
         }
+        if (!player.mining || player.mining->target!=hit->block ||
+            player.mining->material!=target || player.mining->item!=held.item)
+            player.mining=MiningProgress{hit->block,target,held.item};
         play(hitSound(target));
-        if (world.damage(hit->block, rate * seconds)) {
+        player.mining->damage+=rate*seconds;
+        const float required=block(target).maxHealth;
+        if (player.mining->damage>=required && world.set(hit->block,Material::air)) {
+            player.mining.reset();
             if (player.inventory.hotbar.damageTool()) play(Sound::toolBreak);
             const auto c = hit->block;
             if (target==Material::bed && player.bedSpawn &&
@@ -559,7 +596,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
             const auto name = block(target).name;
             char progress[120];
             std::snprintf(progress,sizeof(progress),"Mining %.*s   %.0f%%",int(name.size()),name.data(),
-                (1.f-world.state(hit->block).health/block(target).maxHealth)*100.f);
+                std::min(100.f,100.f*player.mining->damage/required));
             notice = progress;
         }
         return;
@@ -638,22 +675,6 @@ void saveGraphics() {
     if (!out) throw std::runtime_error("Could not save graphics options.");
     std::filesystem::rename(folder / "graphics.tmp", folder / "graphics.txt");
 }
-
-class SaveLock {
-public:
-    explicit SaveLock(const std::filesystem::path& root) {
-        std::filesystem::create_directories(root);
-        const auto path = root / L"world.lock";
-        handle_ = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (handle_ == INVALID_HANDLE_VALUE)
-            throw std::runtime_error("Could not open the overworld save. Close any other DarkCraft window.");
-    }
-    ~SaveLock() { CloseHandle(handle_); }
-    SaveLock(const SaveLock&) = delete;
-    SaveLock& operator=(const SaveLock&) = delete;
-private:
-    HANDLE handle_ = INVALID_HANDLE_VALUE;
-};
 
 Stack readStack(std::istream& in, int version) {
     unsigned id = 0;
@@ -842,7 +863,7 @@ void verifyPlayControls(HWND window, World& world, SceneRenderer& renderer) {
     Player sample;
     sample.feet = {.5, 8, .5};
     std::string notice;
-    for (int i=0; i<24 && world.get(target)!=Material::air; ++i) edit(world, renderer, sample, true, notice);
+    for (int i=0; i<120 && world.get(target)!=Material::air; ++i) edit(world, renderer, sample, true, notice);
     if (world.get(target) != Material::air || sample.inventory.hotbar.selectedStack().count ||
         sample.drops.entries().size() != 1 || sample.drops.entries().front().stack != Stack{Material::limestone, 1})
         throw std::runtime_error("Mining failed to spawn a loose block.");
@@ -863,7 +884,7 @@ void verifyPlayControls(HWND window, World& world, SceneRenderer& renderer) {
     sample.inventory.hotbar.select(4);
     for (const auto material : {Material::stone, Material::coalOre}) {
         world.set(target, material);
-        for (int hit = 0; hit < 24 && world.get(target)!=Material::air; ++hit) edit(world, renderer, sample, true, notice);
+        for (int hit = 0; hit < 120 && world.get(target)!=Material::air; ++hit) edit(world, renderer, sample, true, notice);
     }
     if (sample.drops.entries().size() != 2 ||
         sample.drops.entries()[0].stack != Stack{Material::cobblestone, 1} ||
@@ -882,7 +903,7 @@ void verifyPlayControls(HWND window, World& world, SceneRenderer& renderer) {
     edit(world, renderer, sample, false, notice);
     if (world.get({0, 51, 8}) != Material::air)
         throw std::runtime_error("Extended mining reach also extended placement.");
-    for (int i=0; i<24 && world.get(farTarget)!=Material::air; ++i) edit(world, renderer, sample, true, notice);
+    for (int i=0; i<120 && world.get(farTarget)!=Material::air; ++i) edit(world, renderer, sample, true, notice);
     if (world.get(farTarget) != Material::air || sample.drops.entries().size() != 1)
         throw std::runtime_error("Mining failed at 8.5 blocks.");
     world.set(farTarget, farOriginal);
@@ -1005,7 +1026,7 @@ void verifySurvivalInterface(HWND window, World& world, SceneRenderer& renderer)
     applyMenuInput(menu,InventoryLayout(1920,1080),player,notice);
     world.set(target,Material::chest);
     stationAt(player.stations,target,Material::chest).chest[0]={Material::planks,7};
-    for(int i=0;i<24 && world.get(target)==Material::chest;++i)
+    for(int i=0;i<120 && world.get(target)==Material::chest;++i)
         edit(world,renderer,player,true,notice);
     if(player.drops.entries().size()!=2 || player.drops.entries()[1].stack!=Stack{Material::planks,7} ||
        player.drops.entries()[1].speed<=0 || player.stations.contains(target))
@@ -1043,13 +1064,28 @@ void verifySurvivalInterface(HWND window, World& world, SceneRenderer& renderer)
     diver.feet={.5,49.5,1.5};
     world.set(target,Material::stone);
     edit(world,renderer,diver,true,notice);
-    const auto wetHealth=world.state(target).health;
+    const auto underwaterDamage=diver.mining ? diver.mining->damage : 0.f;
+    diver.mining.reset();
     world.set(upper,Material::air);
     edit(world,renderer,diver,true,notice);
-    const auto dryHealth=world.state(target).health;
-    if (wetHealth>=block(Material::stone).maxHealth ||
-        std::abs((wetHealth-dryHealth)-2.f*(block(Material::stone).maxHealth-wetHealth))>.01f)
+    const auto dryDamage=diver.mining ? diver.mining->damage : 0.f;
+    if (underwaterDamage<=0 || std::abs(dryDamage-2.f*underwaterDamage)>.01f ||
+        world.state(target).health!=block(Material::stone).maxHealth)
         throw std::runtime_error("Submerged mining did not reach the target at half speed.");
+    SendMessageW(window,WM_LBUTTONUP,0,0);
+    updateMiningProgress(world,diver,notice);
+    if(diver.mining || notice.starts_with("Mining "))
+        throw std::runtime_error("Releasing mining did not clear progress.");
+    edit(world,renderer,diver,true,notice);
+    if(!diver.mining || std::abs(diver.mining->damage-dryDamage)>.01f)
+        throw std::runtime_error("Resumed mining kept earlier damage.");
+    for(int i=2;i<=3;++i) {
+        input.pause=PausePage::pause;
+        click(i);
+        if(std::exchange(input.exit,std::nullopt)!=(i==2?SessionExit::title:SessionExit::windows))
+            throw std::runtime_error("Pause menu exit targets did not differ.");
+    }
+    input.pause=PausePage::closed;
     world.set(floor,previousFloor);
     world.set(shallow,previousWater);
     world.set(upper,previousUpper);
@@ -1169,24 +1205,27 @@ bool canClearBlock() {
     return player.feet.z > 9.f && player.feet.y >= 2.f;
 }
 
-int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, const std::filesystem::path& output) {
+int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, const std::filesystem::path& output,
+        const std::optional<WorldChoice>& choice = std::nullopt) {
+    input = {};
+    const auto seed=choice ? choice->seed : World::defaultSeed;
     if (!benchmark) loadGraphics();
     if (benchmark && !canClearBlock()) throw std::runtime_error("Jump could not clear a full block.");
     Window window;
     window.open(instance, benchmark);
     if (benchmark) verifyInventoryWindow(window.handle);
     std::filesystem::path root;
-    std::optional<SaveLock> saveLock;
+    std::optional<WorldLock> saveLock;
     if (!interior) {
         root = benchmark ? output.parent_path() / "benchmark-world" :
-            userData() / "saves" / "overworld-7241";
+            choice->path;
         saveLock.emplace(root);
     }
-    auto worldStorage = interior ? std::make_unique<World>() : std::make_unique<World>(root);
+    auto worldStorage = interior ? std::make_unique<World>() : std::make_unique<World>(root,seed);
     auto& world = *worldStorage;
     Player player;
     if (world.outdoors()) {
-        player.feet = {.5, surfaceAt(World::defaultSeed, 0, 0) + 1., .5};
+        player.feet = {.5, surfaceAt(seed, 0, 0) + 1., .5};
         player.yaw = -22;
         player.pitch = -8;
     }
@@ -1249,6 +1288,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
     }
     std::optional<GameAudio> audio;
     if (!benchmark) { audio.emplace(gameAssets()/"audio"); gameAudio=&*audio; }
+    struct ClearAudio { ~ClearAudio() {gameAudio=nullptr;} } clearAudio;
     Gdiplus::GdiplusStartupInput startup;
     ULONG_PTR token = 0;
     if (Gdiplus::GdiplusStartup(&token, &startup, nullptr) != Gdiplus::Ok)
@@ -1258,15 +1298,16 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         ~GdiSession() { Gdiplus::GdiplusShutdown(token); }
     } gdi{token};
 
+    const auto closeSession = [&](SessionExit target) {
+        world.flush();
+        if (world.outdoors() && !benchmark) savePlayer(root, player);
+        if (!benchmark) saveGraphics();
+        return benchmark ? 2 : (target==SessionExit::title ? backToTitle : 0);
+    };
     for (;;) {
         MSG message{};
         while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
-            if (message.message == WM_QUIT) {
-                world.flush();
-                if (world.outdoors() && !benchmark) savePlayer(root, player);
-                if (!benchmark) saveGraphics();
-                return benchmark ? 2 : 0;
-            }
+            if (message.message == WM_QUIT) return closeSession(SessionExit::windows);
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
@@ -1281,6 +1322,8 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         }
 
         applyPauseClick(window.handle, width, height);
+        if (input.exit) return closeSession(*input.exit);
+        updateMiningProgress(world,player,notice);
         if (gameAudio) gameAudio->pause(input.pause!=PausePage::closed);
         renderer.setLighting(world, input.graphics.lighting);
         const auto now = Clock::now();
@@ -1442,7 +1485,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             }
         }
         if (input.dead && std::exchange(input.respawnPressed,false)) {
-            player.feet = player.bedSpawn.value_or(world.outdoors() ? Vec3{.5,surfaceAt(World::defaultSeed,0,0)+1.,.5}
+            player.feet = player.bedSpawn.value_or(world.outdoors() ? Vec3{.5,surfaceAt(seed,0,0)+1.,.5}
                                                                     : Vec3{20.5,1,7.5});
             player.health = 100;
             player.airborne = player.flying = player.sleeping = false;
@@ -1478,7 +1521,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
 
         const bool reliefCapture = benchmark && !interior && frame == 875;
         if (reliefCapture) {
-            player.feet = {17.5, surfaceAt(World::defaultSeed, 17, 15) + 1., 15.5};
+            player.feet = {17.5, surfaceAt(seed, 17, 15) + 1., 15.5};
             player.yaw = -93;
             player.pitch = 5;
         }
@@ -1495,7 +1538,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         }
         if (dayCapture) {
             SendMessageW(window.handle,WM_KEYDOWN,VK_F3,0);
-            player.feet = {19.5,surfaceAt(World::defaultSeed,19,15)+4.,15.5};
+            player.feet = {19.5,surfaceAt(seed,19,15)+4.,15.5};
             player.yaw = -92;
             player.pitch = -4;
             const int dayWindow = input.graphics.window(true);
@@ -1560,12 +1603,12 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         }
         constexpr const char* biomes[]{"DESERT", "PLAINS", "FOREST"};
         const int playerX = int(std::floor(player.feet.x)), playerZ = int(std::floor(player.feet.z));
-        const char* location = interior ? "ARCHIVE" : biomes[int(biomeAt(World::defaultSeed, playerX, playerZ))];
+        const char* location = interior ? "ARCHIVE" : biomes[int(biomeAt(seed, playerX, playerZ))];
         if (!interior && !world.loaded(chunkAt(playerX, playerZ))) location = "LOADING";
         char title[120], diagnostics[180];
         std::snprintf(title, sizeof(title), "DARKCRAFT   %s   %.0f FPS   %.2f ms", GraphicsOptions::lightingNames[input.graphics.lighting], fps, frameMs);
         std::snprintf(diagnostics, sizeof(diagnostics), "WORKING SET %.0f MiB   CHUNKS %zu   %s   SEED %u   XYZ %.1f %.1f %.1f",
-                      ram, world.activeCount(), location, World::defaultSeed, player.feet.x, player.feet.y, player.feet.z);
+                      ram, world.activeCount(), location, seed, player.feet.x, player.feet.y, player.feet.z);
         renderer.draw(player.eye(), player.yaw, player.pitch, width, height, window.font,
                       title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight && daylight == 0 && !dayCapture && !distantCapture, player.inventory, player.health,
                       player.drops, std::fmod(std::chrono::duration<float>(now - started).count(), 72.f), input.inventoryOpen, cursor.x, cursor.y, input.graphics, input.pause, (dayCapture || systemsCapture) ? 1.f : daylight, input.dayTest, side, player.swing / .26f, player.combat.enemy, player.combat.hitFlash > 0, input.dead,
@@ -1621,7 +1664,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         if (input.bugCaptures) {
             --input.bugCaptures;
             const auto root = benchmark ? output.parent_path() / "bug-smoke" : output.parent_path().parent_path() / "bugs";
-            notice = captureBug({player.feet, player.yaw, player.pitch, fps, frameMs, width, height, world.outdoors()}, root);
+            notice = captureBug({player.feet, player.yaw, player.pitch, fps, frameMs, width, height, choice ? choice->path.filename().string() : (interior ? "first-playable" : "overworld-7241"), seed}, root);
             if (benchmark) captureFailed |= !notice.ends_with(" captured");
         }
         if (!benchmark && input.capture) {
@@ -1646,7 +1689,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             result << "resolution=" << width << 'x' << height << '\n'
                    << "bounce_count=" << DARKCRAFT_BOUNCES << '\n'
                    << "lab_rebuild_ms=" << labRebuildMs << '\n'
-                   << "seed=" << World::defaultSeed << '\n'
+                   << "seed=" << seed << '\n'
                    << "active_chunks=" << timedColumns << '\n'
                    << "samples=" << frameTimes.size() << '\n'
                    << "average_fps=" << 1000. * frameTimes.size() / total << '\n'
@@ -1663,6 +1706,8 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     int count = 0;
     auto args = CommandLineToArgvW(GetCommandLineW(), &count);
+    const bool titleSmoke = count==3 && std::wstring_view(args[1])==L"--benchmark-title";
+    const auto titleOutput = titleSmoke ? std::filesystem::path(args[2]) : std::filesystem::path{};
     const bool exportContent = count==3 && std::wstring_view(args[1])==L"--export-content";
     const std::filesystem::path contentPath=exportContent ? args[2]:L"";
     const bool lightingLab = (count == 2 && std::wstring_view(args[1]) == L"--lighting-lab") ||
@@ -1693,6 +1738,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         }
     }
     try {
+        if(titleSmoke) {
+            output=std::filesystem::absolute(titleOutput);
+            chooseWorld(instance,output/"saves",output);
+            return 0;
+        }
         if (benchmark) output = std::filesystem::absolute(requestedOutput);
         else {
             auto folder = std::filesystem::current_path();
@@ -1701,9 +1751,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             if (folder == folder.root_path()) folder = userData();
             output = folder / "dev" / "reports" / "manual";
         }
-        return run(instance, benchmark, interior, lightingLab, output);
+        if (benchmark || interior) return run(instance,benchmark,interior,lightingLab,output);
+        const auto saves=userData()/"saves";
+        while(const auto world=chooseWorld(instance,saves)) {
+            const auto result=run(instance,false,false,false,output,world);
+            if(result!=backToTitle) return result;
+        }
+        return 0;
     } catch (const std::exception& error) {
-        if (benchmark && !output.empty()) {
+        if ((benchmark || titleSmoke) && !output.empty()) {
             std::error_code ec;
             std::filesystem::create_directories(output, ec);
             std::ofstream(output / "error.txt") << error.what();
