@@ -59,6 +59,7 @@ struct StationInventory {
     void lift(int index, bool half);
     void deposit(int index, bool one);
     bool cancelTemplate();
+    unsigned distributionRoom(int index);
 
 private:
     bool crafting() const { return menu.kind != Material::chest && menu.kind != Material::hopper && menu.kind != Material::furnace; }

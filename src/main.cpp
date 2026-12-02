@@ -91,6 +91,7 @@ struct Player {
     std::uint32_t lootRoll=347195u;
     bool sleeping=false;
     float bowCharge=0, swingCooldown=0;
+    std::vector<std::pair<Cell,float>> litTnt;
 
     Vec3 knockback{};
     bool flying = false, creative=false, deathSpilled = false;
@@ -332,6 +333,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             const int x = GET_X_LPARAM(lparam), y = GET_Y_LPARAM(lparam);
             if (slider.hit(x, y)) input.pauseClick = POINT{x,y};
         }
+        if(input.inventoryOpen && (wparam&MK_LBUTTON)) queueMenuClick(MenuButton::leftMove,lparam);
         if (input.inventoryOpen && (wparam & MK_RBUTTON))
             queueMenuClick(MenuButton::rightMove, lparam);
         break;
@@ -482,6 +484,7 @@ double memoryMiB() {
 }
 
 Stack plantLoot(Player& player,Material m,bool decay = false) {
+    if(wheatCrop(m)) return m==Material::wheatRipe?Stack{Item::wheat,1}:Stack{Item::seeds,1};
     if (m!=Material::leaves) return {miningYield(m),1};
     player.lootRoll=1664525u*player.lootRoll+1013904223u;
     const auto roll=(player.lootRoll>>12)%100;
@@ -529,7 +532,7 @@ void tickArrows(World& world,Player& player,float dt) {
                     for(double h:{.45,1.,1.4})
                         if(test(*actor->enemy+Vec3{0,h,0},.37)) hostile=actor;
             for(auto& candidate:player.livestock.animals)
-                if(candidate.feet && test(*candidate.feet+Vec3{0,.57,0},.50)) {
+                if(candidate.feet && test(*candidate.feet+Vec3{0,candidate.chicken?.38:.57,0},candidate.chicken?.55:.50)) {
                     hostile=nullptr;animal=&candidate;
                 }
         }
@@ -550,17 +553,44 @@ void tickArrows(World& world,Player& player,float dt) {
     std::erase_if(player.arrows,[](const Projectile& arrow){return arrow.life>(arrow.embedded?60.f:5.f);});
 }
 void blast(World& world,Player& player,Vec3 p) {
-    const auto center=p+Vec3{0,.8,0};
-    if(!player.creative) player.health=std::max(0.f,player.health-32);
+    const auto center=p+Vec3{0,.55,0};
+    const auto delta=player.feet+Vec3{0,.8,0}+center*-1.f;
+    const auto playerDistance=length(delta);
+    if(!player.creative && playerDistance<4 &&
+       (playerDistance<.01 || !world.trace(center,delta*float(1/playerDistance),float(playerDistance),true)))
+        player.health=std::max(0.f,player.health-32.f*float(1-playerDistance/5));
+    unsigned order=0;
     for(int dy=-2;dy<=2;++dy) for(int dz=-2;dz<=2;++dz) for(int dx=-2;dx<=2;++dx) {
-        const Cell cell{int(std::floor(p.x))+dx,int(std::floor(p.y))+dy,int(std::floor(p.z))+dz};
-        const auto material=world.get(cell);
-        if(!solid(material) || bedPart(material) || isDoor(material) || player.stations.contains(cell)) continue;
-        const auto delta=Vec3{cell.x+.5,cell.y+.5,cell.z+.5}+center*-1.f;
-        const auto distance=length(delta);
-        if(distance>2.5 || distance<.01) continue;
-        const auto hit=world.trace(center,delta*float(1/distance),float(distance),true);
-        if(!hit || hit->block==cell) world.damage(cell,11.f*float(1-distance/3.));
+        if(dx*dx+dy*dy+dz*dz>6) continue;
+        const Cell c{int(std::floor(p.x))+dx,int(std::floor(p.y))+dy,int(std::floor(p.z))+dz};
+        const auto material=world.get(c);
+        if(material==Material::air || liquid(material)) continue;
+        if(material==Material::tnt) {
+            if(player.litTnt.size()<128 && std::ranges::none_of(player.litTnt,[&](const auto& charge){return charge.first==c;}))
+                player.litTnt.emplace_back(c,.35f);
+            continue;
+        }
+        if(auto station=player.stations.find(c);station!=player.stations.end()) {
+            const auto spill=[&](const auto& slots) {
+                const auto needed=std::ranges::count_if(slots,[](Stack stack){return stack.count!=0;});
+                if(player.drops.entries().size()+needed>DropField::limit) return false;
+                for(auto stack:slots) if(stack.count) player.drops.scatter(stack,{c.x+.5,c.y+.35,c.z+.5},order++);
+                return true;
+            };
+            if(!(station->second.kind==Material::furnace?spill(station->second.furnace.slots):spill(station->second.chest))) continue;
+            player.stations.erase(station);
+        }
+        const auto mate=world.bedMate(c);
+        if(!world.set(c,Material::air)) continue;
+        if(mate) world.set(*mate,Material::air);
+        if(isDoor(material)) {
+            const Cell other{c.x,c.y+(upperDoor(material)?-1:1),c.z};
+            if(isDoor(world.get(other)) && upperDoor(world.get(other))!=upperDoor(material)) world.set(other,Material::air);
+        }
+        player.lootRoll=1664525u*player.lootRoll+1013904223u;
+        if((player.lootRoll>>16)%4!=0)
+            if(auto loot=plantLoot(player,material);loot.count)
+                player.drops.scatter(loot,{c.x+.5,c.y+.35,c.z+.5},order++);
     }
 }
 
@@ -588,6 +618,28 @@ bool interact(World& world, SceneRenderer& renderer, Player& player, HWND window
     }
     const auto held=player.inventory.hotbar.selectedStack().item;
     const int selected=player.inventory.hotbar.selected();
+    const auto consume=[&] { if(!player.creative) player.inventory.hotbar.consume(); };
+    const auto rebuild=[&] { if(!world.outdoors()) renderer.rebuild(world); };
+    if(kind==Material::tnt && torch(materialOf(held))) {
+        if(player.litTnt.size()<128 && std::ranges::none_of(player.litTnt,[&](const auto& entry){return entry.first==cell;}))
+            player.litTnt.emplace_back(cell,1.75f);
+        return true;
+    }
+    if(itemTool(held)==Tool::hoe && (kind==Material::soil || kind==Material::grass) &&
+       (world.get({cell.x,cell.y+1,cell.z})==Material::air || world.get({cell.x,cell.y+1,cell.z})==Material::wildGrass)) {
+        if(world.get({cell.x,cell.y+1,cell.z})==Material::wildGrass) world.set({cell.x,cell.y+1,cell.z},Material::air);
+        world.set(cell,Material::tilledSoil);player.wearTool();rebuild();return true;
+    }
+    if(held==Item::seeds && (farmSoil(kind) || kind==Material::soil || kind==Material::grass) &&
+       hit->adjacent==Cell{cell.x,cell.y+1,cell.z} && world.get(hit->adjacent)==Material::air) {
+        if(world.set(hit->adjacent,Material::wheatSeedling)) {consume();rebuild();}
+        return true;
+    }
+    if(held==Item::boneMeal && (kind==Material::sapling || (wheatCrop(kind)&&kind!=Material::wheatRipe))) {
+        player.lootRoll=1664525u*player.lootRoll+1013904223u;
+        if((player.lootRoll>>23)%2==0 && world.fertilize(cell,player.feet)) rebuild();
+        consume();return true;
+    }
     if (held==Item::bucket && (kind==Material::waterSource || kind==Material::lavaSource)) {
         if (world.set(cell,Material::air)) {
             if(!player.creative)
@@ -671,7 +723,10 @@ void updateMiningProgress(const World& world, Player& player, std::string& notic
 }
 
 void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::string& notice, float seconds = .12f) {
-    const auto hit = world.trace(player.eye(), player.direction(), dig ? miningReach : placementReach, false, dig);
+    auto hit=world.trace(player.eye(),player.direction(),dig?miningReach:placementReach,false,dig);
+    if(!dig && hit && plant(world.get(hit->block))) {
+        hit=world.trace(player.eye(),player.direction(),placementReach,false,false,true);
+    }
     if (!hit) { if(dig) player.mining.reset(); return; }
     const auto held = player.inventory.hotbar.selectedStack();
     if (dig) {
@@ -681,7 +736,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
         if (rate <= 0) { player.mining.reset(); notice = target==Material::coalOre || target==Material::copperOre || target==Material::ironOre ?
             "Requires a stone pick" : "Requires an iron pick"; return; }
         const auto station = player.stations.find(hit->block);
-        std::size_t dropCount = 1;
+        std::size_t dropCount = target==Material::wheatRipe?2:1;
         if (station != player.stations.end()) {
             if ((station->second.kind == Material::chest || station->second.kind==Material::hopper))
                 dropCount += std::ranges::count_if(station->second.chest, [](Stack item) { return item.count != 0; });
@@ -716,6 +771,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
             const Vec3 position{c.x + .5, c.y + .18, c.z + .5};
             unsigned dropOrder = 0;
             if(const auto loot=plantLoot(player,target);loot.count) player.drops.scatter(loot,position,dropOrder++);
+            if(target==Material::wheatRipe) player.drops.scatter({Item::seeds,2},position,dropOrder++);
             if (station != player.stations.end()) {
                 if ((station->second.kind == Material::chest || station->second.kind==Material::hopper)) {
                     for (const auto stack : station->second.chest) if (stack.count) player.drops.scatter(stack, position, dropOrder++);
@@ -737,8 +793,8 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
     }
 
     auto material = held.material();
-    const bool plug = sourceFluid(world.get(hit->block)) &&
-                      (material == Material::soil || material == Material::stone || material == Material::cobblestone);
+    const bool plug=water(world.get(hit->block)) && solid(material) ||
+                    (lava(world.get(hit->block)) && (material==Material::soil || material==Material::stone || material==Material::cobblestone));
     const auto cell = plug ? hit->block : hit->adjacent;
     if(water(material) && water(world.get(hit->block)) && cell.y>hit->block.y) return;
     const auto previous = world.get(cell);
@@ -751,14 +807,19 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
     if (material==Material::bed) {
         const auto look=player.direction();
         const int direction=std::abs(look.x)>std::abs(look.z) ? (look.x>0?3:2) : (look.z>0?1:0);
-        if (!world.placeBed(cell,direction,player.feet)) { notice="Bed needs two clear, supported blocks"; return; }
+        constexpr int opposite[]{1,0,3,2};
+        const int across=direction<2?2:0;
+        bool placed=false;
+        for(const int face:{direction,opposite[direction],across,across+1})
+            if(world.placeBed(cell,face,player.feet)) {placed=true;break;}
+        if(!placed) { notice="Bed needs two clear, supported blocks"; return; }
         if(!player.creative) player.inventory.hotbar.consume();
         notice.clear();
         if(!world.outdoors()) renderer.rebuild(world);
         return;
     }
     const Cell upper{cell.x,cell.y+1,cell.z};
-    if (material == Material::air || material==Material::fire || (!plug && previous != Material::air)) return;
+    if (material == Material::air || material==Material::fire || (!plug && previous != Material::air && !water(previous) && previous!=Material::wildGrass)) return;
     if (material == Material::door && (world.get(upper) != Material::air ||
         !solid(world.get({cell.x,cell.y-1,cell.z})))) return;
     if (!world.set(cell,material)) return;
@@ -771,6 +832,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
     if (material==Material::hopper) {
         auto& direction=stationAt(player.stations,cell,material).direction;
         direction={hit->block.x-cell.x,hit->block.y-cell.y,hit->block.z-cell.z};
+        world.setHopperOutlet(cell,direction);
     }
     if(!player.creative) player.inventory.hotbar.consume();
     notice.clear();
@@ -1091,11 +1153,21 @@ void applyCreativeToggle(HWND window,Player& player,std::string& notice) {
 
 void applyMenuInput(InventoryMenu& menu, const InventoryLayout& layout, Player& player, std::string& notice) {
     StationInventory adapter(player.inventory, player.station, player.stations,player.creative);
-    const auto matches=player.creative?creativeMatches(input.catalogQuery):std::vector<Item>{};
+    auto matches=player.creative?creativeMatches(input.catalogQuery):std::vector<Item>{};
     CreativeInventory catalog(player.inventory,input.catalogPage,matches);
     const bool browse=player.creative && player.station.kind==Material::air;
     for(const auto& click:input.menuClicks) {
         if(browse) {
+            if(layout.clearSearch.hit(click.x,click.y)) {
+                if(click.button==MenuButton::leftDown) {
+                    input.catalogQuery.clear();
+                    input.catalogPage=0;
+                    matches=creativeMatches(input.catalogQuery);
+                    catalog.page=0;
+                    menu.cancelGesture();
+                }
+                continue;
+            }
             const int delta=layout.nextPage.hit(click.x,click.y)?1:
                             layout.previousPage.hit(click.x,click.y)?-1:0;
             if(delta) {
@@ -1204,6 +1276,9 @@ void verifyCreativeInterface(HWND window,World& world,SceneRenderer& renderer) {
         const auto oldLower=world.get(lower),oldUpper=world.get(upper);
         world.set(lower,Material::stone);
         world.set(upper,Material::stone);
+        const Cell fuseFloor{0,49,1};
+        const auto oldFuseFloor=world.get(fuseFloor);
+        world.set(fuseFloor,Material::stone);
         Combat griefer(Hostile::griefer);
         griefer.enemy=Vec3{.5,50,1.5};
         float health=100;
@@ -1213,7 +1288,17 @@ void verifyCreativeInterface(HWND window,World& world,SceneRenderer& renderer) {
         world.set(upper,Material::air);
         griefer.enemy=Vec3{.5,50,1.5};
         griefer.tick(world,{.5,50,3.5},false,step,health);
-        if(!griefer.exploded) throw std::runtime_error("Griefer did not start its visible attack.");
+        if(griefer.exploded || griefer.charge<=0) throw std::runtime_error("Griefer did not start its fuse.");
+        griefer.tick(world,{.5,50,7.5},false,step,health);
+        if(griefer.charge!=0) throw std::runtime_error("Escaping did not reset the griefer fuse.");
+        griefer.enemy=Vec3{.5,50,1.5};
+        for(int i=0;i<150 && !griefer.exploded;++i) griefer.tick(world,{.5,50,3.5},false,step,health);
+        if(!griefer.exploded) throw std::runtime_error("Griefer fuse did not detonate.");
+        world.set(fuseFloor,oldFuseFloor);
+        Combat killed(Hostile::griefer);
+        killed.enemy=Vec3{.5,50,1.5};
+        killed.hurt(100,{0,0,1});
+        if(killed.lootReady) throw std::runtime_error("A killed griefer dropped loot.");
         Combat skeleton(Hostile::skeleton);
         skeleton.enemy=Vec3{.5,50,1.5};
         skeleton.tick(world,{.5,50,5.5},false,step,health);
@@ -1227,6 +1312,16 @@ void verifyCreativeInterface(HWND window,World& world,SceneRenderer& renderer) {
         world.set(roof,oldRoof);
         world.set(lower,oldLower);
         world.set(upper,oldUpper);
+    }
+    {
+        World crater;
+        Player builder;
+        builder.creative=true;
+        const Cell c{20,3,9};
+        crater.set(c,Material::stone);
+        blast(crater,builder,{20.5,3,8.5});
+        if(crater.get(c)!=Material::air || builder.health!=100)
+            throw std::runtime_error("Explosion did not remove a nearby block safely.");
     }
     const auto savedInput=input;
     Player player;
@@ -1252,6 +1347,13 @@ void verifyCreativeInterface(HWND window,World& world,SceneRenderer& renderer) {
     SendMessageW(window,WM_LBUTTONUP,0,MAKELPARAM(next.x+3,next.y+3));
     applyMenuInput(menu,catalogLayout,player,notice);
     if(input.catalogPage!=1) throw std::runtime_error("Creative catalog failed to change pages.");
+    input.catalogQuery="timber";
+    const auto clear=catalogLayout.clearSearch;
+    SendMessageW(window,WM_LBUTTONDOWN,0,MAKELPARAM(clear.x+3,clear.y+3));
+    SendMessageW(window,WM_LBUTTONUP,0,MAKELPARAM(clear.x+3,clear.y+3));
+    applyMenuInput(menu,catalogLayout,player,notice);
+    if(!input.catalogQuery.empty() || input.catalogPage!=0)
+        throw std::runtime_error("Creative search did not clear and reset pagination.");
     SendMessageW(window,WM_KEYDOWN,VK_TAB,0);
     applyMenuInput(menu,catalogLayout,player,notice);
 
@@ -1468,6 +1570,12 @@ void benchmarkWorldSystems(World& world,Player& player) {
     world.set({1,49,0},Material::wildGrass);
     player.feet={.5,49.8,-4.5};
     player.yaw=0;player.pitch=-13;
+    world.set({1,49,4},Material::wetTilledSoil);
+    world.set({1,50,4},Material::wheatRipe);
+    world.set({2,49,-1},Material::tnt);
+    world.set({-2,49,0},Material::hopper);
+    world.setHopperOutlet({-2,49,0},{-1,0,0});
+    player.livestock.animals[2].feet=Vec3{-.5,49,1};
     player.livestock.animals[0].feet=Vec3{-3.2,49,-1.3};
     player.livestock.animals[1].feet=Vec3{3.2,49,-.6};
     player.inventory.hotbar.select(3);
@@ -1597,6 +1705,8 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
     }
     if (world.outdoors() && !benchmark) {
         loadPlayer(root, player);
+        for(const auto& [cell,station]:player.stations)
+            if(station.kind==Material::hopper) world.setHopperOutlet(cell,station.direction);
         input.dead=player.health<=0;
         if(input.dead) player.deathSpilled=spillPlayer(player);
     }
@@ -1770,6 +1880,15 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                 if(player.health>=100) {player.sleeping=false;notice="Rested";}
             }
             player.swingCooldown=std::max(0.f,player.swingCooldown-elapsed);
+            std::vector<Cell> detonations;
+            for(auto& [cell,fuse]:player.litTnt)
+                if((fuse-=elapsed)<=0) detonations.push_back(cell);
+            std::erase_if(player.litTnt,[](const auto& entry){return entry.second<=0;});
+            for(const auto c:detonations) if(world.get(c)==Material::tnt) {
+                world.set(c,Material::air);blast(world,player,{c.x+.5,double(c.y),c.z+.5});
+                play(Sound::poof);
+                if(!world.outdoors()) renderer.rebuild(world);
+            }
             const auto priorEnemy=player.combat.enemy;
             const auto priorDeath=player.combat.deathAge;
             for(auto* actor:{&player.combat,&player.skeleton,&player.griefer}) {
@@ -1792,6 +1911,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                     actor->lootReady=false;
                 }
             }
+            if(gameAudio) gameAudio->hiss(player.griefer.charge>0);
             if(priorDeath>0 && priorDeath<1.f && player.combat.deathAge>=1.f) play(Sound::poof);
             monsterStep-=elapsed;
             if(priorEnemy && player.combat.enemy && player.combat.deathAge==0 && monsterStep<=0) {
@@ -2017,9 +2137,31 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         effects.underwater=world.waterAt(player.eye());
         effects.creative=player.creative;
         effects.enemyDeath=player.combat.deathAge;
+        effects.enemyGait=player.combat.gait;
+        effects.enemyStride=player.combat.stride;
+        if(const auto chicken=player.livestock.animals[2].feet) {
+            const auto point=*chicken+Vec3{0,.4,0};
+            effects.chickenLight=.10f;
+            for(const auto& lamp:world.lightsNear(chunkAt(int(std::floor(point.x)),int(std::floor(point.z))))) {
+                const Vec3 delta{lamp.cell.x+.5-point.x,lamp.cell.y+.5-point.y,lamp.cell.z+.5-point.z};
+                const auto distance=length(delta);
+                const auto range=block(lamp.material).lightRange;
+                if(distance<.001 || distance>=range) continue;
+                const auto hit=world.trace(point,delta*float(1/distance),float(distance),true);
+                if(!hit || hit->block==lamp.cell)
+                    effects.chickenLight=std::max(effects.chickenLight,float(1-distance/range));
+            }
+            const auto delta=point+player.eye()*-1.f;
+            const auto distance=length(delta);
+            const auto aim=player.direction();
+            if(input.flashlight && distance>.01 && distance<14 &&
+               (delta.x*aim.x+delta.y*aim.y+delta.z*aim.z)>.82*distance &&
+               !world.trace(player.eye(),delta*float(1/distance),float(distance),true))
+                effects.chickenLight=std::max(effects.chickenLight,float(1-distance/16));
+        }
         for(int i=0;i<2;++i) {
             const auto& actor=i==0?player.skeleton:player.griefer;
-            if(actor.enemy) effects.hostiles[i]=HostileVisual{*actor.enemy,actor.kind,actor.deathAge,actor.hitFlash>0};
+            if(actor.enemy) effects.hostiles[i]=HostileVisual{*actor.enemy,actor.kind,actor.deathAge,actor.hitFlash>0,actor.gait,actor.stride};
         }
         for(const auto& arrow:player.arrows)
             effects.arrows.emplace_back(arrow.position+arrow.direction*-.43f,arrow.position);

@@ -10,7 +10,7 @@ struct Animal {
     float health=10, hit=0, timer=5;
     Vec3 impulse{};
     MobMotion motion;
-    float phase=0, yaw=0, eggTimer=45, lightTimer=0;
+    float phase=0, yaw=0, gait=0, stride=0, eggTimer=45, lightTimer=0;
     std::optional<float> lightHeading;
 };
 struct Livestock {

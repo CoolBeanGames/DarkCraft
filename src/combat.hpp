@@ -47,7 +47,7 @@ struct Combat {
     float health = 18, playerCooldown = 0, enemyCooldown = 0, respawn = 14;
     int spawnSide = 0;
     Vec3 enemyImpulse{}, playerImpulse{};
-    float hitFlash = 0, deathAge=0;
+    float hitFlash = 0, deathAge=0, charge=0, gait=0, stride=0;
     MobMotion motion;
 
     explicit Combat(Hostile archetype=Hostile::brine) : kind(archetype) {
@@ -56,7 +56,8 @@ struct Combat {
     }
 
     void die() {
-        lootReady=true;
+        lootReady=kind!=Hostile::griefer || exploded;
+        charge=0;
         health=0;
         deathAge=.001f;
         enemyImpulse={};
@@ -119,6 +120,7 @@ struct Combat {
         const double dx = feet.x-p.x, dz = feet.z-p.z;
         const double distance = std::hypot(dx,dz);
         if (distance > 24) { enemy.reset(); respawn = 8; return; }
+        const auto before=p;
         const auto displaced = p + enemyImpulse * seconds;
         if (!world.overlaps(displaced)) p = displaced;
         enemyImpulse = enemyImpulse * std::max(0.f,1.f-seconds*9.f);
@@ -128,12 +130,22 @@ struct Combat {
             const auto length=std::sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z);
             return length>.001 && !world.trace(origin,delta*float(1/length),float(length),true);
         };
+        if(kind==Hostile::griefer) {
+            if(distance<2.7 && std::abs(feet.y-p.y)<2.5 && (visible(.2)||visible(.9)||visible(1.6))) {
+                stride=0;
+                enemyImpulse={};
+                charge+=seconds;
+                health-=motion.tick(world,p,seconds)+world.heatAt(p)*seconds;
+                if(health<=0) die();
+                else if(charge>=1.15f) {exploded=true;die();}
+                return;
+            }
+            charge=0;
+        }
         if(enemyCooldown<=0) {
             if(kind==Hostile::skeleton && distance<15 && visible(1)) {
                 fired=true;enemyCooldown=2.4f;
-            } else if(kind==Hostile::griefer && distance<2.7 &&
-                      (visible(.2)||visible(.9)||visible(1.6))) {
-                exploded=true;die();return;
+
             } else if(kind==Hostile::brine && !immune && distance<1.15 && visible(.8)) {
                 playerHealth=std::max(0.f,playerHealth-10);
                 const auto length=std::max(distance,.001);
@@ -148,6 +160,9 @@ struct Combat {
                 else if (motion.grounded(world,p) && !world.overlaps(p+delta+Vec3{0,1.01,0})) motion.vertical=6.5f;
             }
         }
+        const auto moved=std::hypot(p.x-before.x,p.z-before.z);
+        gait+=float(moved*8);
+        stride=std::min(1.f,float(moved/std::max(.001f,seconds)));
         health-=motion.tick(world,p,seconds)+world.heatAt(p)*seconds;
         if(daytime && kind!=Hostile::griefer && directSun(world,p)) health-=9*seconds;
         if(health<=0) die();

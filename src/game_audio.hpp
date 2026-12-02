@@ -9,7 +9,7 @@
 
 namespace darkcraft {
 enum class Sound { dirt, gravel, stone, wood, pickup, playerHurt, mobHurt, swing, toolBreak,
-                   footstep, mob, chestOpen, chestClose, furnace, drone, sheep, growl, dirtStep, grassStep, gravelStep, stoneStep, woodStep, waterStep, poof, count };
+                   footstep, mob, chestOpen, chestClose, furnace, drone, sheep, growl, dirtStep, grassStep, gravelStep, stoneStep, woodStep, waterStep, poof, hiss, count };
 
 class GameAudio {
 public:
@@ -19,6 +19,7 @@ public:
     GameAudio& operator=(const GameAudio&) = delete;
     void play(Sound sound);
     void furnace(bool active);
+    void hiss(bool active);
     void pause(bool paused);
 
 private:
@@ -35,7 +36,7 @@ private:
     IXAudio2MasteringVoice* master_ = nullptr;
     std::array<Sample, unsigned(Sound::count)> samples_;
     std::array<Voice, 14> voices_{};
-    bool furnaceActive_ = false;
+    bool furnaceActive_ = false, hissActive_=false;
     bool paused_ = false;
     static Sample load(const std::filesystem::path& path);
     void start(Sound sound, bool loop);

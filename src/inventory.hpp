@@ -16,7 +16,7 @@ enum class Item : unsigned {
     stoneAxe, stoneShovel, stoneHoe, stoneSword,
     rawCopper=160,rawIron,rawGold,rawSapphire,rawDiamond,
     copperIngot,ironIngot,goldIngot,sapphire,diamond,
-    seeds,sheepMeat,cowMeat,leather,rope,bow,arrow,bucket,waterBucket,lavaBucket,bone,rawChicken,egg,gunpowder,brineStone,
+    seeds,sheepMeat,cowMeat,leather,rope,bow,arrow,bucket,waterBucket,lavaBucket,bone,rawChicken,egg,gunpowder,brineStone,boneMeal,wheat,
     metalTools=192, metalArmor=224, leatherArmor=250
 };
 static_assert(unsigned(Material::count) <= unsigned(Item::pick));
@@ -27,14 +27,14 @@ constexpr bool metalTool(Item item) { return unsigned(item)>=192 && unsigned(ite
 constexpr bool craftedArmor(Item item) { return (unsigned(item)>=224 && unsigned(item)<249) ||
                                                    (unsigned(item)>=250 && unsigned(item)<255); }
 constexpr bool validItem(Item item) {
-    return materialOf(item) != Material::air || (item >= Item::pick && item <= Item::stick) || (item >= Item::woodPick && item <= Item::stoneSword) || (item>=Item::rawCopper && item<=Item::brineStone) ||
+    return materialOf(item) != Material::air || (item >= Item::pick && item <= Item::stick) || (item >= Item::woodPick && item <= Item::stoneSword) || (item>=Item::rawCopper && item<=Item::wheat) ||
            metalTool(item) || craftedArmor(item);
 }
 constexpr std::string_view itemName(Item item) {
     constexpr std::string_view names[]{
         "Raw copper","Raw iron","Raw gold","Rough sapphire","Rough diamond","Copper ingot","Iron ingot",
         "Gold ingot","Sapphire","Diamond","Seeds","Mutton","Beef","Leather","Rope","Bow","Arrow",
-        "Bucket","Water bucket","Lava bucket","Bone","Raw chicken","Egg","Gunpowder","Brine stone"
+        "Bucket","Water bucket","Lava bucket","Bone","Raw chicken","Egg","Gunpowder","Brine stone","Bone meal","Wheat"
     };
     constexpr std::string_view tools[5][5]{
         {"Copper pick","Copper axe","Copper shovel","Copper hoe","Copper sword"},
@@ -49,7 +49,7 @@ constexpr std::string_view itemName(Item item) {
         {"Sapphire helmet","Sapphire armor","Sapphire legs","Sapphire boots","Sapphire gloves"},
         {"Diamond helmet","Diamond armor","Diamond legs","Diamond boots","Diamond gloves"},
         {"Leather helmet","Leather armor","Leather legs","Leather boots","Leather gloves"}};
-    if (item>=Item::rawCopper && item<=Item::brineStone) return names[unsigned(item)-unsigned(Item::rawCopper)];
+    if (item>=Item::rawCopper && item<=Item::wheat) return names[unsigned(item)-unsigned(Item::rawCopper)];
     if (metalTool(item)) return tools[(unsigned(item)-192)/5][(unsigned(item)-192)%5];
     if (craftedArmor(item)) return unsigned(item)>=250 ? armor[5][unsigned(item)-250] :
         armor[(unsigned(item)-224)/5][(unsigned(item)-224)%5];
@@ -122,7 +122,7 @@ struct Stack {
 };
 constexpr unsigned stackLimit(Item item) {
     return materialOf(item) == Material::air && !(item >= Item::coal && item <= Item::stick)
-        && !(item>=Item::rawCopper && item<=Item::rope) && item!=Item::arrow && !(item>=Item::bone&&item<=Item::brineStone) ? 1u : 64u;
+        && !(item>=Item::rawCopper && item<=Item::rope) && item!=Item::arrow && !(item>=Item::bone&&item<=Item::wheat) ? 1u : 64u;
 }
 constexpr unsigned durability(Item item) {
     return itemTool(item)==Tool::hand ? 0u : toolTier(item)==1 ? 60u : toolTier(item)==2 ? 132u : 240u+60u*toolTier(item);
@@ -237,6 +237,11 @@ public:
         source.count -= amount;
         if (!source.count) source = {};
     }
+    unsigned distributionRoom(int index) const {
+        const auto target=at(index);
+        return accepts(index,carried) && (!target.count || target.item==carried.item)
+            ? stackLimit(carried.item)-target.count : 0;
+    }
     void deposit(int index, bool one) {
         if (!carried.count || !accepts(index, carried)) return;
         auto& target = slot(index);
@@ -274,7 +279,7 @@ struct SidePanel {
     std::string query;
 };
 struct InventoryLayout {
-    UiRect panel, extraPanel{}, previousPage{}, nextPage{};
+    UiRect panel, extraPanel{}, previousPage{}, nextPage{}, clearSearch{};
     std::array<UiRect, Inventory::slots + 80> slots{};
     int cell;
     InventoryLayout(int width, int height, int extra = 0, int columns = 0, bool creative = false) {
@@ -286,6 +291,7 @@ struct InventoryLayout {
                 slots[Inventory::slots+i]={x+i%10*cell,y+i/10*cell,cell-4,cell-4};
             for(int i=0;i<Hotbar::slots;++i)
                 slots[i]={x+i*cell,y+5*cell+31,cell-4,cell-4};
+            clearSearch={panel.x+panel.width-89,panel.y+43,65,25};
             previousPage={x,panel.y+panel.height-26,84,20};
             nextPage={panel.x+panel.width-108,panel.y+panel.height-26,84,20};
             return;

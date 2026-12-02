@@ -9,7 +9,7 @@ enum class Material : std::uint8_t {
     air, slate, limestone, ironstone, timber, books, growth, ember,
     soil, grass, sand, leaves, stone, cobblestone, gravel, coalOre, planks, craftingTable, chest, furnace, furnaceLit,
     door, doorOpen, ladder, woodStairs, stoneStairs, stoneBrick, doorUpper, doorUpperOpen,
-    copperOre, ironOre, goldOre, sapphireOre, diamondOre, copperBlock, ironBlock, goldBlock, sapphireBlock, diamondBlock, fence, eternalTorch, hopper, glass, pane, wool, bed, wildGrass, sapling, obsidian, wallTorchXPos, wallTorchXNeg, wallTorchZPos, wallTorchZNeg, eternalWallXPos, eternalWallXNeg, eternalWallZPos, eternalWallZNeg, waterSource, water1, water2, water3, water4, water5, water6, water7, water8, water9, water10, lavaSource, lava1, lava2, lava3, lava4, lava5, lava6, lava7, lava8, lava9, lava10, wetSand, coalBlock, burningCoal, fire, bedNorth, bedNorthEnd, bedSouth, bedSouthEnd, bedWest, bedWestEnd, bedEast, bedEastEnd, count
+    copperOre, ironOre, goldOre, sapphireOre, diamondOre, copperBlock, ironBlock, goldBlock, sapphireBlock, diamondBlock, fence, eternalTorch, hopper, glass, pane, wool, bed, wildGrass, sapling, obsidian, wallTorchXPos, wallTorchXNeg, wallTorchZPos, wallTorchZNeg, eternalWallXPos, eternalWallXNeg, eternalWallZPos, eternalWallZNeg, waterSource, water1, water2, water3, water4, water5, water6, water7, water8, water9, water10, lavaSource, lava1, lava2, lava3, lava4, lava5, lava6, lava7, lava8, lava9, lava10, wetSand, coalBlock, burningCoal, fire, bedNorth, bedNorthEnd, bedSouth, bedSouthEnd, bedWest, bedWestEnd, bedEast, bedEastEnd, tilledSoil, wetTilledSoil, wheatSeedling, wheatYoung, wheatRipe, tnt, count
 };
 enum class Tool : std::uint8_t { hand, pick, axe, shovel, hoe, sword };
 
@@ -119,6 +119,12 @@ inline constexpr std::array<BlockDefinition, int(Material::count)> catalog{{
     {"Bed west head",7,6,0,0,Tool::axe,Material::air,{.68f,.21f,.18f},0,0},
     {"Bed east foot",7,6,0,0,Tool::axe,Material::air,{.68f,.21f,.18f},0,0},
     {"Bed east head",7,6,0,0,Tool::axe,Material::air,{.68f,.21f,.18f},0,0},
+    {"Tilled dirt",12,4,0,0,Tool::shovel,Material::air,{.40f,.25f,.14f},0,0},
+    {"Wet tilled dirt",12,4,0,0,Tool::shovel,Material::air,{.24f,.15f,.09f},0,0},
+    {"Wheat seedlings",1,1,0,0,Tool::hand,Material::air,{.36f,.57f,.14f},0,0},
+    {"Young wheat",1,1,0,0,Tool::hand,Material::air,{.57f,.67f,.19f},0,0},
+    {"Ripe wheat",1,1,0,0,Tool::hand,Material::air,{.82f,.68f,.28f},0,0},
+    {"TNT",9,4,0,0,Tool::hand,Material::air,{.71f,.19f,.14f},0,0},
 }};
 
 constexpr const BlockDefinition& block(Material material) { return catalog[int(material)]; }
@@ -151,11 +157,13 @@ constexpr bool torch(Material m) {
 constexpr bool permanentTorch(Material m) {
     return m==Material::eternalTorch || (m>=Material::eternalWallXPos && m<=Material::eternalWallZNeg);
 }
-constexpr bool plant(Material m) { return m==Material::wildGrass || m==Material::sapling; }
+constexpr bool wheatCrop(Material m) { return m>=Material::wheatSeedling && m<=Material::wheatRipe; }
+constexpr bool farmSoil(Material m) { return m==Material::tilledSoil || m==Material::wetTilledSoil; }
+constexpr bool plant(Material m) { return m==Material::wildGrass || m==Material::sapling || wheatCrop(m); }
 constexpr bool solid(Material m) {
     return m != Material::air && !openDoor(m) && m!=Material::ladder && !torch(m) && !plant(m) && !liquid(m) && m!=Material::fire;
 }
-constexpr bool blocksLight(Material m) { return solid(m) && m!=Material::glass && m!=Material::pane && m!=Material::hopper && !bedPart(m); }
+constexpr bool blocksLight(Material m) { return solid(m) && m!=Material::glass && m!=Material::pane && m!=Material::hopper && m!=Material::leaves && !bedPart(m); }
 constexpr bool shaped(Material m) { return torch(m) || plant(m) || liquid(m) || m==Material::fire || m==Material::pane ||
     m==Material::fence || bedPart(m) || m==Material::hopper; }
 

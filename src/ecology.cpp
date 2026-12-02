@@ -17,13 +17,16 @@ void World::scheduleEnvironment(Cell cell, Material previous) {
             const auto adjacent=offset(cell,d);
             if(get(adjacent)==Material::fire) set(adjacent,Material::air);
         }
+    if(previous==Material::hopper && current!=Material::hopper) hopperOutlets_.erase(cell);
+    if(current==Material::tilledSoil) hydration_.add(cell);
     if(!liquid(current)) claims_.erase(cell);
     if(current==Material::fire || current==Material::burningCoal || lava(current)) fire_.add(cell);
     if(current!=Material::fire && current!=Material::burningCoal) fireAge_.erase(cell);
-    if (current==Material::sapling || current==Material::leaves || torch(current)) flora_.add(cell);
+    if (current==Material::sapling || wheatCrop(current) || current==Material::leaves || torch(current)) flora_.add(cell);
     for (const auto dir:neighbors) {
         const auto neighbor=offset(cell,dir);
         const auto m=get(neighbor);
+        if(!dir.y && water(current) && m==Material::tilledSoil) hydration_.add(neighbor);
         if (current==Material::leaves || torch(m)) flora_.add(neighbor);
         if (lava(m)||m==Material::fire||m==Material::burningCoal) fire_.add(neighbor);
         if (liquid(current) || liquid(previous) || liquid(m)) {
@@ -76,6 +79,27 @@ bool World::growTree(Cell cell,Vec3 feet) {
     return true;
 }
 
+bool World::fertilize(Cell cell,Vec3 feet) {
+    const auto material=get(cell);
+    if(material==Material::sapling) return growTree(cell,feet);
+    return wheatCrop(material) && material!=Material::wheatRipe && set(cell,Material::wheatRipe);
+}
+
+bool World::simulateHydration() {
+    bool changed=false;
+    const auto count=std::min<std::size_t>(160,hydration_.pending.size());
+    for(std::size_t i=0;i<count;++i) {
+        const auto c=hydration_.pop();
+        if(get(c)!=Material::tilledSoil) continue;
+        const auto wet=std::ranges::any_of(neighbors,[&](Cell d){return !d.y && water(get(offset(c,d)));});
+        if(!wet) continue;
+        farmRandom_=farmRandom_*1664525u+1013904223u;
+        if((farmRandom_>>16)%100<10) changed|=set(c,Material::wetTilledSoil);
+        else hydration_.add(c);
+    }
+    return changed;
+}
+
 bool World::simulateEnvironment(double elapsed,Vec3 feet) {
     bool changed=false;
     floraTime_+=elapsed;
@@ -87,6 +111,18 @@ bool World::simulateEnvironment(double elapsed,Vec3 feet) {
         for(std::size_t i=0;i<count;++i) {
             const auto c=flora_.pop();
             const auto m=get(c);
+            if(wheatCrop(m)) {
+                farmRandom_=farmRandom_*1664525u+1013904223u;
+                const auto roll=(farmRandom_>>16)%100;
+                const auto soil=get(offset(c,{0,-1,0}));
+                if(!farmSoil(soil) && soil!=Material::soil && soil!=Material::grass)
+                    changed|=set(c,Material::air);
+                else if(m!=Material::wheatRipe) {
+                    if(roll<(soil==Material::wetTilledSoil?24:10)) changed|=set(c,Material(int(m)+1));
+                    else flora_.add(c);
+                }
+                continue;
+            }
             if(m==Material::leaves) {
                 if(leafSupported(c)) { growth_.erase(c); continue; }
                 const auto delay=1+CellHash{}(c)%6;

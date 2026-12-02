@@ -28,7 +28,7 @@ GameAudio::Sample GameAudio::load(const std::filesystem::path& path) {
 
 GameAudio::GameAudio(const std::filesystem::path& assets) {
     constexpr const char* names[]{"dirt","gravel","stone","wood","pickup","player-hurt","mob-hurt","swing",
-        "tool-break","footstep","mob","chest-open","chest-close","furnace","drone","sheep","monster-growl","step-dirt","step-grass","step-gravel","step-stone","step-wood","step-water","monster-poof"};
+        "tool-break","footstep","mob","chest-open","chest-close","furnace","drone","sheep","monster-growl","step-dirt","step-grass","step-gravel","step-stone","step-wood","step-water","monster-poof","griefer-hiss"};
     static_assert(std::size(names)==unsigned(Sound::count));
     for (unsigned i=0;i<samples_.size();++i) samples_[i]=load(assets/(std::string(names[i])+".wav"));
     if (FAILED(XAudio2Create(&engine_))) return;
@@ -69,6 +69,14 @@ void GameAudio::start(Sound sound, bool loop) {
     free->source->Start();
 }
 void GameAudio::play(Sound sound) { if (!paused_) start(sound,false); }
+void GameAudio::hiss(bool active) {
+    if(hissActive_==active) return;
+    hissActive_=active;
+    if(active) start(Sound::hiss,true);
+    else for(auto& voice:voices_) if(voice.source && voice.sound==Sound::hiss) {
+        voice.source->DestroyVoice();voice={};
+    }
+}
 void GameAudio::furnace(bool active) {
     if (furnaceActive_==active) return;
     furnaceActive_=active;

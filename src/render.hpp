@@ -9,12 +9,12 @@
 #include <filesystem>
 
 namespace darkcraft {
-struct HostileVisual { Vec3 position; Hostile kind; float death; bool flash; };
+struct HostileVisual { Vec3 position; Hostile kind; float death; bool flash; float gait=0,stride=0; };
 struct WorldEffects {
     std::array<std::optional<HostileVisual>,2> hostiles;
     std::vector<std::pair<Vec3,Vec3>> arrows;
     bool underwater=false,creative=false;
-    float enemyDeath=0;
+    float enemyDeath=0, enemyGait=0, enemyStride=0, chickenLight=.10f;
     std::optional<Cell> crack;
     int crackStage=0;
     Material crackedMaterial=Material::air;
@@ -36,7 +36,7 @@ public:
               bool sleeping, const WorldEffects& effects={}) const;
 private:
     struct Mesh {
-        unsigned terrain = 0, lit = 0, transparent = 0;
+        unsigned terrain = 0, lit = 0, transparent = 0, leaves=0;
         std::vector<Face> plants;
     };
     Mesh mesh_;

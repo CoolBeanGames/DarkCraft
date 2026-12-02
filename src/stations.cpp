@@ -207,6 +207,16 @@ bool StationInventory::cancelTemplate() {
     player.infiniteCursor=false;
     return true;
 }
+unsigned StationInventory::distributionRoom(int index) {
+    if(player.infiniteCursor) return 0;
+    if(index<Inventory::slots) return player.distributionRoom(index);
+    const int extra=index-Inventory::slots;
+    if(!available(extra) || isOutput(extra)) return 0;
+    if(menu.kind==Material::furnace && ((extra==0 && !smelt(carried.item).count) ||
+        (extra==1 && !fuelUses(carried.item)))) return 0;
+    const auto& target=extraSlot(extra);
+    return (!target.count || target.item==carried.item)?stackLimit(carried.item)-target.count:0;
+}
 void StationInventory::deposit(int index, bool one) {
     if(creative && player.infiniteCursor) {
         if(index<Inventory::slots) {

@@ -46,6 +46,7 @@ void World::stream(Vec3 feet, int size) {
         flow_.prune(*this);
         flora_.prune(*this);
         fire_.prune(*this);
+        hydration_.prune(*this);
         std::erase_if(claims_,[&](const auto& entry){return !loaded(chunkAt(entry.first.x,entry.first.z));});
         std::erase_if(fireAge_,[&](const auto& entry){return !loaded(chunkAt(entry.first.x,entry.first.z));});
         std::erase_if(growth_,[&](const auto& entry){return !loaded(chunkAt(entry.first.x,entry.first.z));});
@@ -235,22 +236,32 @@ std::optional<Cell> World::bedMate(Cell cell) const {
     const Cell mate{cell.x+direction.x*sign,cell.y,cell.z+direction.z*sign};
     return get(mate)==Material(int(material)+sign) ? std::optional{mate} : std::nullopt;
 }
+void World::setHopperOutlet(Cell cell,Cell direction) {
+    hopperOutlets_[cell]=direction;
+    if(overworld_ && loaded(chunkAt(cell.x,cell.z)))
+        overworld_->markBlockEdit(chunkAt(cell.x,cell.z),((cell.x%chunkSize)+chunkSize)%chunkSize,
+            ((cell.z%chunkSize)+chunkSize)%chunkSize,false);
+}
+Cell World::hopperOutlet(Cell cell) const {
+    const auto i=hopperOutlets_.find(cell);
+    return i==hopperOutlets_.end()?Cell{0,-1,0}:i->second;
+}
 bool World::placeBed(Cell foot,int direction,Vec3 player) {
     if(direction<0 || direction>=int(bedDirections.size())) return false;
     const auto d=bedDirections[direction];
     const Cell head{foot.x+d.x,foot.y,foot.z+d.z};
     for (const auto cell : {foot,head}) {
         if (!contains(cell) || (outdoors()&&!loaded(chunkAt(cell.x,cell.z))) ||
-            get(cell)!=Material::air || !solid(get({cell.x,cell.y-1,cell.z})) ||
-            get({cell.x,cell.y+1,cell.z})!=Material::air) return false;
+            (get(cell)!=Material::air && get(cell)!=Material::wildGrass && !water(get(cell))) || !solid(get({cell.x,cell.y-1,cell.z}))) return false;
         if (player.y+.001<cell.y+.5 && player.y+1.76>=cell.y &&
             player.x+.28>=cell.x && player.x-.28<cell.x+1 &&
             player.z+.28>=cell.z && player.z-.28<cell.z+1) return false;
     }
     const auto first=Material(int(Material::bedNorth)+direction*2);
+    const auto original=get(foot);
     if(!set(foot,first)) return false;
     if(set(head,Material(int(first)+1))) return true;
-    set(foot,Material::air);
+    set(foot,original);
     return false;
 }
 
@@ -279,7 +290,8 @@ bool exposeFace(const World& world, Cell cell, Material material, Cell otherCell
         // The free surface survives when an overhang touches a shallow liquid cell.
         return !blocksLight(other) || (side==2 && world.liquidHeight(cell)<1);
     }
-    return !blocksLight(other) || shaped(material) || stairs(material) || isDoor(material) || material==Material::ladder;
+    if(material==Material::leaves && other==Material::leaves) return false;
+    return !blocksLight(other) || isDoor(other) || shaped(material) || stairs(material) || isDoor(material) || material==Material::ladder;
 }
 }
 
@@ -348,7 +360,7 @@ std::vector<LightSource> World::lightsNear(ChunkKey key) const {
     return result;
 }
 
-std::optional<Hit> World::trace(Vec3 origin, Vec3 direction, float reach, bool lightRay, bool throughLiquids) const {
+std::optional<Hit> World::trace(Vec3 origin, Vec3 direction, float reach, bool lightRay, bool throughLiquids,bool throughPlants) const {
     Cell cell = cellAt(origin);
     Cell adjacent = cell;
     const double positions[]{origin.x, origin.y, origin.z};
@@ -379,7 +391,7 @@ std::optional<Hit> World::trace(Vec3 origin, Vec3 direction, float reach, bool l
                 if(surface<=crossing[axis] && surface<=reach) return Hit{cell,{cell.x,cell.y+1,cell.z},surface};
             }
         } else if (lightRay ? blocksLight(material) :
-            material != Material::air && !(throughLiquids && (liquid(material) || material==Material::fire)))
+            material != Material::air && !(throughPlants && plant(material)) && !(throughLiquids && (liquid(material) || material==Material::fire)))
             return Hit{cell,adjacent,entry};
         if (crossing[axis] > reach || !std::isfinite(crossing[axis])) return std::nullopt;
         adjacent = cell;

@@ -120,5 +120,15 @@ int main() {
         painting.at(pack + 2).count != 1 || painting.at(pack + 3).count != 1 ||
         painting.at(pack + 4).count != 1) return 26;
 
+    Inventory split;
+    split.carried={Material::stone,64};
+    InventoryMenu splitMenu;
+    const auto left=layout.slots[0], middle=layout.slots[1], right=layout.slots[2];
+    splitMenu.action(MenuButton::leftDown,left.x+2,left.y+2,layout,split,drops,feet);
+    splitMenu.action(MenuButton::leftMove,middle.x+2,middle.y+2,layout,split,drops,feet);
+    if(split.at(0).count || split.carried.count!=64) return 31;
+    splitMenu.action(MenuButton::leftUp,right.x+2,right.y+2,layout,split,drops,feet);
+    if(split.at(0).count!=21 || split.at(1).count!=21 || split.at(2).count!=21 || split.carried.count!=1)
+        return 32;
     std::cout << "Inventory, equipment validation, drops and block-state checks passed.\n";
 }

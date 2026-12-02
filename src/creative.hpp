@@ -16,7 +16,7 @@ inline const std::vector<Item>& creativeCatalog() {
             const auto item=Item(id);
             if(!validItem(item)) continue;
             const auto m=materialOf(item);
-            if(m==Material::fire || m==Material::burningCoal || m==Material::furnaceLit ||
+            if(wheatCrop(m) || m==Material::fire || m==Material::burningCoal || m==Material::furnaceLit ||
                openDoor(m) || upperDoor(m) || pairedBed(m) ||
                (liquid(m) && !sourceFluid(m)) ||
                (m>=Material::wallTorchXPos && m<=Material::eternalWallZNeg)) continue;

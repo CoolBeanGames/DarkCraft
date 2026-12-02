@@ -64,6 +64,9 @@ public:
     bool overlaps(Vec3 feet) const;
     BlockState state(Cell cell) const;
     bool damage(Cell cell, float amount);
+    bool fertilize(Cell cell,Vec3 feet);
+    void setHopperOutlet(Cell cell,Cell direction);
+    Cell hopperOutlet(Cell cell) const;
     bool placeBed(Cell foot, int direction, Vec3 player);
     std::optional<Cell> bedMate(Cell cell) const;
     bool setStress(Cell cell, float amount);
@@ -72,7 +75,7 @@ public:
     float liquidHeight(Cell cell) const;
     float heatAt(Vec3 feet) const;
     std::vector<Face> exposedFaces() const;
-    std::optional<Hit> trace(Vec3 origin, Vec3 direction, float reach, bool lightRay = false, bool throughLiquids = false) const;
+    std::optional<Hit> trace(Vec3 origin, Vec3 direction, float reach, bool lightRay = false, bool throughLiquids = false, bool throughPlants = false) const;
 
 private:
     std::array<Material, width * height * depth> blocks_{};
@@ -91,15 +94,18 @@ private:
     };
     struct FluidClaim { Cell source{}; std::uint8_t strength=0; bool operator==(const FluidClaim&) const=default; };
     using FlowClaims=std::array<FluidClaim,4>;
-    BlockQueue gravity_, grass_, flow_, flora_, fire_;
+    BlockQueue gravity_, grass_, flow_, flora_, fire_, hydration_;
     std::unordered_map<Cell,FlowClaims,CellHash> claims_;
     std::unordered_map<Cell,unsigned,CellHash> fireAge_;
     double fireTime_=0;
     std::unordered_map<Cell,unsigned,CellHash> growth_;
     std::vector<std::pair<Cell,Material>> plantDrops_, ignitions_;
     double floraTime_=0;
+    std::unordered_map<Cell,Cell,CellHash> hopperOutlets_;
+    std::uint32_t farmRandom_=0xc4b1753u;
     bool simulateEnvironment(double elapsed,Vec3 feet);
     bool simulateFluid();
+    bool simulateHydration();
     bool simulateFire();
     bool leafSupported(Cell cell) const;
     bool growTree(Cell cell,Vec3 feet);

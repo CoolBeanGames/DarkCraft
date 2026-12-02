@@ -57,6 +57,8 @@ Stack recipe(const std::array<Stack, 9>& grid, int side) {
     for (const auto& rule : recipes)
         if (match(grid, side, rule.pattern, rule.ingredient)) return rule.output;
     using enum Material;
+    if(match(grid,side,{"A"},Item::bone)) return {Item::boneMeal,3};
+    if(match(grid,side,{"AAA","AAA","sss"},Item::gunpowder,Item(gravel))) return {tnt,1};
     if (match(grid,side,{"AsA","AsA"},wood)) return {fence,3};
     if (match(grid,side,{"AAA","AAA"," s "},Item(ember),Item(ironBlock))) return {eternalTorch,1};
     if (match(grid,side,{"A A","AsA"," A "},Item::ironIngot,Item(chest))) return {hopper,1};

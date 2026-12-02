@@ -125,6 +125,10 @@ void createTexture(unsigned texture, int material) {
                 } else if((side==2||side==4) && x>11 && x<21 && y>12 && y<20)
                     tone*=.24f;
                 else tone*=.82f+.15f*std::sin(x*.30f+y*.42f);
+            } else if(m==Material::tnt) {
+                if(side==2 || side==3) color={.46f,.13f,.09f};
+                else if(y>=12 && y<=19) color={.83f,.69f,.46f};
+                tone*=.84f+.16f*std::sin(x*1.5f);
             } else if(bedPart(m)) {
                 color=side==3?Color{.42f,.28f,.19f}:Color{.62f,.12f,.10f};
                 if(side==2 && bedHead(m)) {
@@ -186,8 +190,8 @@ void icon(Stack stack, UiRect r, const unsigned* textures) {
         rect({x,y,r.width*3/5,r.height/2});
         glColor3f(pigment.r*.63f,pigment.g*.63f,pigment.b*.63f);
         rect({x+3,y+r.height/2-3,r.width*3/5-3,3});
-    } else if(stack.item>=Item::bone && stack.item<=Item::brineStone) {
-        constexpr Color pigments[]{{.87f,.83f,.71f},{.88f,.62f,.54f},{.91f,.87f,.74f},{.29f,.30f,.32f},{.24f,.56f,.60f}};
+    } else if(stack.item>=Item::bone && stack.item<=Item::wheat) {
+        constexpr Color pigments[]{{.87f,.83f,.71f},{.88f,.62f,.54f},{.91f,.87f,.74f},{.29f,.30f,.32f},{.24f,.56f,.60f},{.90f,.85f,.76f},{.81f,.66f,.28f}};
         const auto color=pigments[unsigned(stack.item)-unsigned(Item::bone)];
         glColor3f(color.r,color.g,color.b);
         rect({r.x+r.width/4,r.y+r.height/4,r.width/2,r.height/2});
@@ -333,6 +337,10 @@ void drawInventory(unsigned font, int width, int height, const Inventory& invent
         glColor3f(.94f,.87f,.74f);
         const auto query=side.query.empty()?std::string("Type to search by name"):"Search   "+side.query;
         print(font,panel.x+32,panel.y+60,query.c_str());
+        glColor3f(.32f,.25f,.16f);
+        rect(layout.clearSearch);
+        glColor3f(.94f,.87f,.74f);
+        print(font,layout.clearSearch.x+9,layout.clearSearch.y+17,"CLEAR");
         if(side.items.empty()) print(font,panel.x+32,panel.y+105,"No matching items");
         const int hover=layout.at(mouseX,mouseY);
         for(int i=0;i<int(side.items.size());++i) {
@@ -487,6 +495,7 @@ void SceneRenderer::release(const Mesh& mesh) {
     if (mesh.terrain) glDeleteLists(mesh.terrain, 1);
     if (mesh.lit) glDeleteLists(mesh.lit, 1);
     if (mesh.transparent) glDeleteLists(mesh.transparent,1);
+    if (mesh.leaves) glDeleteLists(mesh.leaves,1);
 }
 
 void SceneRenderer::initTextures() {
@@ -636,12 +645,14 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
     };
     struct AmbientFace { Face face; std::array<float, 4> ao; };
     std::array<std::vector<Face>,lastMaterial+1> clearFaces;
+    std::vector<Face> leaves;
     mesh.plants.clear();
     std::array<std::vector<AmbientFace>, lastMaterial + 1> groups;
     std::array<std::vector<LitFace>, lastMaterial + 1> highlights;
     const auto bounces = bakeBounces(world, emitters, std::max(0, lighting_ - 1), originX, originZ);
     for (const Face face : faces) {
         const auto [cell, side, material] = face;
+        if(material==Material::leaves) {leaves.push_back(face);continue;}
         if (plant(material)) {
             if (side==2) mesh.plants.push_back(face);
             continue;
@@ -727,6 +738,12 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
             boxes[0]={.37f,0,.37f,.63f,.55f,.63f};
             boxes[1]={.14f,.43f,.14f,.86f,.82f,.86f};segments=2;
             boxes[segments++]={.08f,.78f,.08f,.92f,.94f,.92f};
+            const auto d=world.hopperOutlet(cell);
+            if(d.x || d.y>0 || d.z) {
+                boxes[0].y0=.16f;
+                boxes[segments++]={d.x<0?0.f:.38f,d.y>0?.55f:.16f,d.z<0?0.f:.38f,
+                                    d.x>0?1.f:.62f,d.y>0?1.f:.38f,d.z>0?1.f:.62f};
+            }
         } else if(material==Material::fence) {
             boxes[0]={.38f,0,.38f,.62f,1,.62f};
             for(int i:{0,1,4,5}) {
@@ -812,6 +829,19 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
         glEndList();
     } else if(mesh.transparent) glDeleteLists(std::exchange(mesh.transparent,0),1);
 
+    if(!leaves.empty()) {
+        if(!mesh.leaves) mesh.leaves=glGenLists(1);
+        glNewList(mesh.leaves,GL_COMPILE);
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D,textures_[int(Material::leaves)]);
+        glBegin(GL_TRIANGLES);
+        constexpr Color leafTint{.76f,.81f,.70f};
+        for(const auto& face:leaves) emit(face,{leafTint,leafTint,leafTint,leafTint},false,.61f);
+        glEnd();
+        glDisable(GL_TEXTURE_2D);
+        glEndList();
+    } else if(mesh.leaves) glDeleteLists(std::exchange(mesh.leaves,0),1);
+
     if (std::ranges::all_of(highlights, [](const auto& faces) { return faces.empty(); })) {
         if (mesh.lit) glDeleteLists(std::exchange(mesh.lit, 0), 1);
         return;
@@ -832,12 +862,12 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
 
 void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ, int pass, int radius) const {
     if (mesh_.terrain) {
-        const auto list = pass==2 ? mesh_.transparent : pass==1 ? mesh_.lit : mesh_.terrain;
+        const auto list = pass==3 ? mesh_.leaves : pass==2 ? mesh_.transparent : pass==1 ? mesh_.lit : mesh_.terrain;
         if (list) glCallList(list);
         return;
     }
     for (const auto& [key, mesh] : meshes_) {
-        const auto list = pass==2 ? mesh.transparent : pass==1 ? mesh.lit : mesh.terrain;
+        const auto list = pass==3 ? mesh.leaves : pass==2 ? mesh.transparent : pass==1 ? mesh.lit : mesh.terrain;
         if (!list) continue;
         const int ox = key.x * chunkSize, oz = key.z * chunkSize;
         const double dx = eye.x - std::clamp(eye.x, double(ox), double(ox + chunkSize));
@@ -958,7 +988,7 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         }
         glEnd(); glLineWidth(1.f);glDisable(GL_BLEND);
     }
-    const auto drawHostile=[&](const Vec3* enemy,Hostile kind,float death,bool hitFlash) {
+    const auto drawHostile=[&](const Vec3* enemy,Hostile kind,float death,bool hitFlash,float gait,float stride) {
         glPushMatrix();
         glTranslatef(float(enemy->x-referenceX),float(enemy->y),float(enemy->z-referenceZ));
         if(death>=1.f) {
@@ -993,8 +1023,9 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
             };
             body(.52f,.82f,.32f,0,.8f,0);
             body(.43f,.40f,.36f,0,1.42f,0);
-            body(.16f,.47f,.18f,-.14f,.23f,0);
-            body(.16f,.47f,.18f,.14f,.23f,0);
+            const auto step=death>0?0.f:std::sin(gait)*.163f*stride;
+            body(.16f,.47f,.18f,-.14f,.23f,step);
+            body(.16f,.47f,.18f,.14f,.23f,-step);
             if(kind==Hostile::skeleton) {
                 dropBox(.07f,.68f,.08f,.42f,1.02f,.19f,{.63f,.39f,.20f},true);
                 dropBox(.18f,.07f,.08f,.39f,1.32f,.19f,{.63f,.39f,.20f},true);
@@ -1009,9 +1040,9 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         }
         glPopMatrix();
     };
-    if(enemy) drawHostile(&*enemy,Hostile::brine,effects.enemyDeath,hitFlash);
+    if(enemy) drawHostile(&*enemy,Hostile::brine,effects.enemyDeath,hitFlash,effects.enemyGait,effects.enemyStride);
     for(const auto& other:effects.hostiles)
-        if(other) drawHostile(&other->position,other->kind,other->death,other->flash);
+        if(other) drawHostile(&other->position,other->kind,other->death,other->flash,other->gait,other->stride);
     for(const auto& animal:livestock) {
         if(!animal.feet) continue;
         const auto p=*animal.feet;
@@ -1019,11 +1050,13 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         glTranslatef(float(p.x-referenceX),float(p.y),float(p.z-referenceZ));
         glRotatef(animal.yaw,0,1,0);
         if(animal.chicken) {
-            const auto plumage=animal.hit>0?Color{1,1,1}:Color{.92f,.89f,.76f};
+            const auto light=std::max(daylight*.82f,effects.chickenLight);
+            const auto plumage=animal.hit>0?Color{1,1,1}:Color{.92f*light,.89f*light,.76f*light};
             dropBox(.42f,.38f,.50f,0,.42f,0,plumage,animal.hit>0);
             dropBox(.23f,.26f,.24f,0,.65f,.26f,plumage,animal.hit>0);
-            dropBox(.13f,.09f,.15f,0,.64f,.42f,{.92f,.65f,.19f},true);
-            for(float x:{-.10f,.10f}) dropBox(.05f,.25f,.08f,x,.14f,0,{.82f,.57f,.25f},true);
+            dropBox(.13f,.09f,.15f,0,.64f,.42f,{.92f*light,.65f*light,.19f*light},true);
+            const auto step=std::sin(animal.gait)*.105f*animal.stride;
+            for(float x:{-.10f,.10f}) dropBox(.05f,.25f,.08f,x,.14f,x<0?step:-step,{.82f*light,.57f*light,.25f*light},true);
             glPopMatrix();
             continue;
         }
@@ -1038,7 +1071,9 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         };
         body(animal.sheep?.65f:.77f,animal.sheep?.52f:.64f,animal.sheep?.86f:1.13f,0,.70f,0);
         body(animal.sheep?.32f:.42f,.38f,.42f,0,.89f,animal.sheep?.47f:.64f);
-        for(float x:{-.20f,.20f}) for(float z:{-.27f,.27f}) body(.15f,.46f,.15f,x,.24f,z);
+        const auto step=std::sin(animal.gait)*.13f*animal.stride;
+        for(float x:{-.20f,.20f}) for(float z:{-.27f,.27f})
+            body(.15f,.46f,.15f,x,.24f,z+(x*z>0?step:-step));
         glDisable(GL_TEXTURE_2D);
         const auto accent=flash?Color{1,1,1}:animal.sheep?Color{.26f,.20f,.17f}:Color{.83f,.74f,.57f};
         if(animal.sheep) {
@@ -1071,12 +1106,13 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
             glTranslatef(float(c.x-referenceX+.5),float(c.y),float(c.z-referenceZ+.5));
             glRotatef(float(std::atan2(dx,dz)*57.29578),0,1,0);
             const float light=.18f+daylight*.6f;
-            glColor3f(.32f*light,.64f*light,.18f*light);
+            const auto material=tint(face.material);
+            glColor3f(material.r*light,material.g*light,material.b*light);
             glBegin(GL_TRIANGLES);
             for(int blade=-2;blade<=2;++blade) {
                 const float x=blade*.113f;
                 glVertex3f(x-.045f,0,0); glVertex3f(x+.063f,0,0);
-                glVertex3f(x*1.34f,.52f-std::abs(blade)*.052f,0);
+                glVertex3f(x*1.34f,(wheatCrop(face.material)?.25f+.21f*(int(face.material)-int(Material::wheatSeedling)):.52f)-std::abs(blade)*.052f,0);
             }
             glEnd();
             glPopMatrix();
@@ -1092,6 +1128,15 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glDepthMask(GL_FALSE);
     if(effects.underwater) glDisable(GL_CULL_FACE);
     drawMeshes(eye,referenceX,referenceZ,2,clipDistance);
+    glEnable(GL_CULL_FACE);
+    glDepthMask(GL_TRUE);
+    glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);
+    drawMeshes(eye,referenceX,referenceZ,3,clipDistance);
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    glDepthMask(GL_FALSE);
+    glDepthFunc(GL_EQUAL);
+    drawMeshes(eye,referenceX,referenceZ,3,clipDistance);
+    glDepthFunc(GL_LESS);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     glDisable(GL_FOG);
