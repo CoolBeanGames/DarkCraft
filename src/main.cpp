@@ -294,11 +294,6 @@ int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output)
             if (frame == 821) SendMessageW(window.handle, WM_KEYDOWN, 'F', 0);
         }
         if (benchmark && frame >= 60 && frame < 600) frameTimes.push_back(elapsed * 1000.);
-        if (flashlightComparison) {
-            captureFailed |= !saveFrame(output / (input.flashlight ? "flashlight-on.png" : "flashlight-off.png"),
-                                        width, height);
-            if (frame == 821) SendMessageW(window.handle, WM_KEYDOWN, 'F', 0);
-        }
         if (benchmark && frame >= 600 && frame % 150 == 60) {
             const auto& view = views[(frame / 150) % std::size(views)];
             captureFailed |= !saveFrame(output / view.filename, width, height);
