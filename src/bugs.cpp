@@ -222,6 +222,7 @@ std::string captureBug(const BugContext& context, const std::filesystem::path& r
 
         const bool captured = saveFrame(directory / "screenshot.png", context.width, context.height);
         const auto note=owner ? askForNote(owner,directory/"screenshot.png") : std::optional<std::string>{"Automated F1 capture"};
+        const bool marked=fs::exists(directory/"annotated.png");
         std::ofstream report(directory / "report.tmp");
         report.imbue(std::locale::classic());
         report << "{\n  \"schema\": 1,\n  \"id\": \"" << id
@@ -233,8 +234,9 @@ std::string captureBug(const BugContext& context, const std::filesystem::path& r
                << "],\n  \"yaw\": " << context.yaw << ",\n  \"pitch\": " << context.pitch
                << ",\n  \"width\": " << context.width << ",\n  \"height\": " << context.height
                << ",\n  \"fps\": " << context.fps << ",\n  \"frame_ms\": " << context.frameMs
-               << ",\n  \"screenshot\": " << (captured ? "\"screenshot.png\"" : "null")
-               << ",\n  \"annotation\": " << (fs::exists(directory/"annotated.png")?"\"annotated.png\"":"null")
+               << ",\n  \"screenshot\": " << (marked ? "\"annotated.png\"" : captured ? "\"screenshot.png\"" : "null")
+               << ",\n  \"original_screenshot\": " << (captured ? "\"screenshot.png\"" : "null")
+               << ",\n  \"annotation\": " << (marked?"\"annotated.png\"":"null")
                << ",\n  \"description\": \"" << escapeJson(note.value_or("")) << "\""
                << ",\n  \"reproduction\": [],\n  \"investigation\": null,\n  \"fix\": null,\n  \"verification\": null\n}\n";
         report.close();

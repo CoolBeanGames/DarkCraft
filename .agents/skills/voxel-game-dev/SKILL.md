@@ -17,3 +17,5 @@ Regenerate and commit assets/catalog/catalog.json and its PNGs whenever an item,
 Texture atlases are 96 × 64. Each face is 32 × 32. Use front, top, back across the first row and bottom, left, right across the second. Keep entity artwork at the same size and record its model UV mapping in docs/BLUEPRINT.md.
 
 At delivery, retain only the newest verified build folder. After verification, resolve older generated build paths within the repository before deleting them. Preserve source worktrees, saves, reports, screenshots, recordings and tooling.
+
+When reviewing F1 evidence, open the annotated PNG first when present. The original screenshot remains available through original_screenshot or screenshot.png in the report directory.
