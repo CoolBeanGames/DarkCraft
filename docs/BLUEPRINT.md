@@ -14,7 +14,7 @@
 
 ## Persistence
 
-The Windows save root is `%LOCALAPPDATA%/DarkCraft/saves/overworld-7241`. A per-world Windows file handle excludes simultaneous game writers. Each column file has a magic header, version, seed and signed coordinates, followed by 12,288 material bytes and sparse records for health and stress. Lights are derived from the material IDs. Generated data is saved by the worker before publication. Dirty columns checkpoint during play and save before eviction and clean shutdown. Each write replaces a file via a temporary sibling. Bad data raises an error and stays on disk. Player checkpoint version 2 saves equipment, storage, hotbar, the cursor stack and loose pickups together on clean shutdown. Version 1 hotbar saves load into the same slot indices. An abrupt process exit can leave player and chunk checkpoints from different times.
+The Windows save root is `%LOCALAPPDATA%/DarkCraft/saves/overworld-7241`. A per-world Windows file handle excludes simultaneous game writers. Each column file has a magic header, version, seed and signed coordinates, followed by 12,288 material bytes and sparse records for health and stress. Lights are derived from the material IDs. Generated data is saved by the worker before publication. Dirty columns checkpoint during play and save before eviction and clean shutdown. Each write replaces a file via a temporary sibling. Bad data raises an error and stays on disk. Players, station inventories, loose pickups and custom spawn points checkpoint together on clean shutdown. An abrupt process exit can leave player and chunk checkpoints from different times.
 
 ## Lighting
 
@@ -44,6 +44,22 @@ src/options.hpp defines the four lighting presets and the three view stops. The 
 
 ## Stations, combat and survival
 
-src/crafting.cpp owns normalized grid recipes, transactional crafting output and timed fuel budgets. src/stations.cpp maps right-click interaction to 2 × 2 personal crafting or a 3 × 3 table, 40-slot chest halves and three-slot furnaces. Pair lookup is reciprocal and orders the combined visible inventory consistently. Player save v3 stores crafting inputs, station inventory and furnace progress. The loader accepts v1 and v2. World block material still determines the placed form. Open door halves admit collision and light rays; furnaces swap to the emitting material only during cooking. Station state and chunk checkpoints are separate files.
+src/crafting.cpp owns normalized grid recipes, transactional crafting output and timed fuel budgets. src/stations.cpp maps right-click interaction to 2 × 2 personal crafting or a 3 × 3 table, 40-slot chest halves and three-slot furnaces. Pair lookup is reciprocal and orders the combined visible inventory consistently. Player saves store crafting inputs, station inventory and furnace progress. World block material still determines the placed form. Open door halves admit collision and light rays; furnaces swap to the emitting material only during cooking. Station state and chunk checkpoints are separate files.
 
-src/combat.hpp owns tool speed, tier gates, melee hits and fall damage. Tool compatibility affects timed voxel damage. The player moves on the fixed 120 Hz step and measures descent from the apex. The prototype spawns one nearby night hostile; melee uses a short ray with voxel obstruction. Death resets the player to spawn with their inventory. Ladders and stairs use fixed placement orientation in this iteration.
+src/combat.hpp owns tool speed, tier gates, melee hits and fall damage. Tool compatibility affects timed voxel damage. The player moves on the fixed 120 Hz step and measures descent from the apex. The prototype spawns one nearby night hostile; melee uses a short ray with voxel obstruction. The death screen waits for input before respawning at the last used bed or the starting point. Ladders and stairs use fixed placement orientation in this iteration.
+
+## Survival systems and content catalog
+
+Player save v4 persists tool wear, bed spawn and directional hoppers, and loads v1 through v3. Chest destruction and death scatter stacks. Tab opens inventory; left-click deposits a full carried stack, right-click or drag deposits one, and Shift-click uses the open station or moves between hotbar and storage. Hoppers insert smeltable input above the furnace, load fuel at its fixed rear and pull output below. New veins only generate in newly discovered columns.
+
+The game exports canonical block and item IDs, metadata and 32-pixel runtime icons to assets/catalog. Future external tooling should read stable IDs and relative PNG paths. The external catalog must be regenerated with each content change.
+
+## Fluids and ecology
+
+src/ecology.cpp owns bounded queues for flow, fire and flora. Water and lava prioritize falling at 100% and spread along supported horizontal faces, losing 30 percentage points per step. Source attribution prevents branches from the same source being counted twice. Supported water flows totaling 140% form a persistent source. Fluid states are saved by material ID and attribution is rebuilt in active columns. Buckets collect sources; dirt, stone and cobblestone can plug either liquid. Oceans remain future work and should use source blocks. Wet sand must dry in a furnace before it can become glass. Water surface height drives swimming, half-speed submerged mining and fall protection.
+
+Coal ignited by lava or fire burns indefinitely and emits light. Fire checks obstructions along its spread rays within nine blocks. Nearby lamps enable sapling growth. Timber removal schedules leaf support checks. Tall grass uses an upright billboard.
+
+## Sound and animals
+
+src/game_audio.* plays game-owned WAV assets through XAudio2. The drone and nearby active furnaces loop. Material hits, movement, damage, swings, breaking tools, pickups, mobs and chests use one-shots. src/livestock.* owns nearby prototype sheep and cows. The charged bow resolves a line-of-sight hit and displays a short arrow trail. Melee and arrows apply knockback and damage flashes.

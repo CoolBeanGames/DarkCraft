@@ -1,9 +1,11 @@
 # Current handoff
 
-Survival source is `847b3e2`. Launch `out/survival/Release/DarkCraft.exe`. Esc opens Pause > Options > Graphics. Lighting grades are Basic, Nice, Pretty and Fancy. Low, Medium and High select 64, 144 and 256 resident columns. F3 starts the temporary endgame day cycle, and F4 toggles diagnostics. Daytime uses broader visibility and suppresses the flashlight.
+Survival systems source is 17af6bc. Launch out/world-systems-final/Release/DarkCraft.exe with its sibling assets folder. Escape opens Pause, and Options > Graphics contains lighting, view distance and auto-jump. F3 starts the temporary daylight cycle. Hold Shift to sprint or double-tap Space to toggle test flight.
 
-Tab opens 2 × 2 crafting. A right-click on tables, doors, chests and furnaces takes priority over placement. The 3 × 3 table unlocks structures and wooden and stone tools. Chests store 40 stacks and paired chests show both halves. Furnaces persist their contents and fuel state in player save v3. The v1 and v2 migrations remain supported. Stairs and ladders use a fixed orientation. Basic melee, timed tool-aware mining, hearts, a taller single-block jump and fall damage are live.
+Tab opens inventory and personal crafting. Left-click deposits the carried stack, right-click or drag deposits one per slot, and Shift-click transfers items according to the open station. Chests and deaths scatter contents. Right-click beds for healing and respawn. Furnaces cook ore and glass, and directional hoppers feed the top or rear or extract output from the bottom. New ores appear in freshly generated columns. The bow has zoom and a line-of-sight arrow hit. Passive sheep and cows provide drops.
 
-Five CTest suites and the overworld and archive smoke tests passed. The desktop warmed 1080p overworld measured 1.77 ms p99. The Acer, sustained High view performance and longer combat play remain unmeasured. Evidence is in `dev/reports/survival-update/`. Check `dev/bugs/` at session start.
+Use buckets for water and lava sources. Aim dirt, stone or cobblestone at a source to plug it. Supported water flows totaling 140% regenerate a source. Water rescues long falls and slows submerged mining. Hold Space to swim upward. Fire spreads with an obstruction check; burning coal remains lit. The current fluid fixtures are for testing, and oceans are pending.
 
-The bass-and-light-wind preview is a standalone local asset under `dev/audio/`. The prior lighting prerelease and the separate F2 encoder branch remain available. F2 integration is pending.
+The external catalog contains 83 blocks and 175 items. Keep its PNG assets with it. The game bundles 15 WAV assets, including the bass and wind loop. F2 integration remains pending.
+
+All six CTest suites and both 1080p Windows smoke runs passed. The overworld measured 2.42 ms p99 with 112 MiB working set in the warmed 64-column scene, and the archive measured 1.16 ms p99. The Acer and audio playback are pending hands-on verification. Local results and screenshots are under dev/reports/world-systems-final/. No F1 reports were waiting at verification.

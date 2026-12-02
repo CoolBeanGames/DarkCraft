@@ -8,7 +8,7 @@ Launch `out/playable/Release/DarkCraft.exe`. Click to capture the mouse. WASD mo
 
 Press F to toggle the flashlight, F1 to queue a bug report, F3 to toggle the test day cycle, F4 to toggle expanded diagnostics, or F12 to save a screenshot. Overworld chunks and your player checkpoint are stored under `%LOCALAPPDATA%/DarkCraft/saves/overworld-7241`.
 
-Press **Tab** to open or close the inventory. Drag a stack between slots to move it. Right-click a stack with an empty cursor to take half, rounded up. While carrying a stack, click a slot to place one item. Drop or click outside the panel to throw the whole carried stack at your feet. Step away and return to collect it again.
+Press **Tab** to open or close the inventory. Drag a stack between slots to move it. Right-click a stack with an empty cursor to take half, rounded up. While carrying a stack, left-click to move the whole stack or right-click to place one item. Shift-click to transfer compatible items between the hotbar, storage or an open station. Drop or click outside the panel to throw the whole carried stack at your feet. Step away and return to collect it again.
 
 ## Build and verify
 
@@ -39,3 +39,12 @@ The experimental Windows lighting builds share the same source. Configure DARKCR
 - Click the result to craft. Coordinates start in the top-left corner at (1,1). Logs in one cell make planks, two vertical planks make sticks, four planks make a table, Coal or Charcoal above a stick makes torches, and four Cobblestone make stone bricks.
 - In 3 Ã— 3, use eight planks around an empty center for a chest or eight Cobblestone for a furnace. Use two full columns of planks for doors, an H of sticks for ladders, and a three-step triangle of wood planks or stone materials for stairs. Wooden and stone tools use the familiar head-and-stick patterns.
 - Hold left-click to mine or swing. Use Axes for wood, Picks for stone, and Shovels for dirt and loose materials. Coal ore needs a Stone Pick. Falling four blocks costs one heart, with another heart per additional block.
+
+
+## World systems
+
+Hold Shift to sprint. Double-tap Space to toggle test flight. Auto-jump is available in Graphics options. In water, hold Space to swim upward and release it to sink. Water prevents fall damage, and mining while submerged takes twice as long.
+
+Use a bucket to collect and place a liquid source. Aim dirt, stone or cobblestone at a source to plug it. To refill an open corner of a 2 × 2 water basin, surround it with at least two side-adjacent sources. Smelt wet sand to dry it, then smelt it again for glass.
+
+The Windows build expects its sibling assets folder. Run DarkCraft.exe --export-content assets/catalog from the repository root to regenerate the external item and block JSON and its textures.
