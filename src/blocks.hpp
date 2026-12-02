@@ -9,7 +9,7 @@ enum class Material : std::uint8_t {
     air, slate, limestone, ironstone, timber, books, growth, ember,
     soil, grass, sand, leaves, stone, cobblestone, gravel, coalOre, planks, craftingTable, chest, furnace, furnaceLit,
     door, doorOpen, ladder, woodStairs, stoneStairs, stoneBrick, doorUpper, doorUpperOpen,
-    copperOre, ironOre, goldOre, sapphireOre, diamondOre, copperBlock, ironBlock, goldBlock, sapphireBlock, diamondBlock, fence, eternalTorch, hopper, glass, pane, wool, bed, wildGrass, sapling, obsidian, wallTorchXPos, wallTorchXNeg, wallTorchZPos, wallTorchZNeg, eternalWallXPos, eternalWallXNeg, eternalWallZPos, eternalWallZNeg, waterSource, water1, water2, water3, water4, water5, water6, water7, water8, water9, water10, lavaSource, lava1, lava2, lava3, lava4, lava5, lava6, lava7, lava8, lava9, lava10, wetSand, coalBlock, burningCoal, fire, bedNorth, bedNorthEnd, bedSouth, bedSouthEnd, bedWest, bedWestEnd, bedEast, bedEastEnd, tilledSoil, wetTilledSoil, wheatSeedling, wheatYoung, wheatRipe, tnt, snow, ice, sorrowStone, sorrowDirt, sorrowSand, sorrowTimber, sorrowLeaves, crystalOre, uraniumOre, energeniumOre, sorrowPortal, doorAcross, doorAcrossOpen, doorAcrossUpper, doorAcrossUpperOpen, waterMelt75, sorrowPortalFloor, count
+    copperOre, ironOre, goldOre, sapphireOre, diamondOre, copperBlock, ironBlock, goldBlock, sapphireBlock, diamondBlock, fence, eternalTorch, hopper, glass, pane, wool, bed, wildGrass, sapling, obsidian, wallTorchXPos, wallTorchXNeg, wallTorchZPos, wallTorchZNeg, eternalWallXPos, eternalWallXNeg, eternalWallZPos, eternalWallZNeg, waterSource, water1, water2, water3, water4, water5, water6, water7, water8, water9, water10, lavaSource, lava1, lava2, lava3, lava4, lava5, lava6, lava7, lava8, lava9, lava10, wetSand, coalBlock, burningCoal, fire, bedNorth, bedNorthEnd, bedSouth, bedSouthEnd, bedWest, bedWestEnd, bedEast, bedEastEnd, tilledSoil, wetTilledSoil, wheatSeedling, wheatYoung, wheatRipe, tnt, snow, ice, sorrowStone, sorrowDirt, sorrowSand, sorrowTimber, sorrowLeaves, crystalOre, uraniumOre, energeniumOre, sorrowPortal, doorAcross, doorAcrossOpen, doorAcrossUpper, doorAcrossUpperOpen, waterMelt75, sorrowPortalFloor, fenceGate, fenceGateOpen, fenceGateAcross, fenceGateAcrossOpen, count
 };
 enum class Tool : std::uint8_t { hand, pick, axe, shovel, hoe, sword };
 
@@ -142,6 +142,10 @@ inline constexpr std::array<BlockDefinition, int(Material::count)> catalog{{
     {"Open door",6,8,1,0,Tool::axe,Material::air,{.55f,.34f,.18f},0,0},
     {"Meltwater",8,6,0,0,Tool::hand,Material::air,{.19f,.35f,.59f},0,0},
     {"Sorrow portal",0,1,0,0,Tool::hand,Material::air,{.47f,.21f,.77f},.48f,6},
+    {"Fence gate",8,6,0,0,Tool::axe,Material::air,{.53f,.37f,.21f},0,0},
+    {"Fence gate",8,6,0,0,Tool::axe,Material::air,{.53f,.37f,.21f},0,0},
+    {"Fence gate",8,6,0,0,Tool::axe,Material::air,{.53f,.37f,.21f},0,0},
+    {"Fence gate",8,6,0,0,Tool::axe,Material::air,{.53f,.37f,.21f},0,0},
 }};
 
 constexpr const BlockDefinition& block(Material material) { return catalog[int(material)]; }
@@ -182,13 +186,15 @@ constexpr bool permanentTorch(Material m) {
 constexpr bool wheatCrop(Material m) { return m>=Material::wheatSeedling && m<=Material::wheatRipe; }
 constexpr bool farmSoil(Material m) { return m==Material::tilledSoil || m==Material::wetTilledSoil; }
 constexpr bool plant(Material m) { return m==Material::wildGrass || m==Material::sapling || wheatCrop(m); }
+constexpr bool gate(Material m) { return m>=Material::fenceGate && m<=Material::fenceGateAcrossOpen; }
+constexpr bool gateOpen(Material m) { return m==Material::fenceGateOpen || m==Material::fenceGateAcrossOpen; }
 constexpr bool portalBlock(Material m) { return m==Material::sorrowPortal || m==Material::sorrowPortalFloor; }
 constexpr bool solid(Material m) {
-    return m != Material::air && !openDoor(m) && m!=Material::ladder && !torch(m) && !plant(m) && !liquid(m) && m!=Material::fire && !portalBlock(m);
+    return m != Material::air && !openDoor(m) && !gateOpen(m) && m!=Material::ladder && !torch(m) && !plant(m) && !liquid(m) && m!=Material::fire && !portalBlock(m);
 }
-constexpr bool blocksLight(Material m) { return solid(m) && m!=Material::glass && m!=Material::ice && m!=Material::pane && m!=Material::hopper && m!=Material::leaves && !bedPart(m); }
+constexpr bool blocksLight(Material m) { return solid(m) && m!=Material::fence && !gate(m) && m!=Material::glass && m!=Material::ice && m!=Material::pane && m!=Material::hopper && m!=Material::leaves && !bedPart(m); }
 constexpr bool shaped(Material m) { return torch(m) || plant(m) || liquid(m) || m==Material::fire || m==Material::pane ||
-    m==Material::fence || bedPart(m) || m==Material::hopper || portalBlock(m); }
+    m==Material::fence || gate(m) || bedPart(m) || m==Material::hopper || portalBlock(m); }
 
 constexpr bool falls(Material material) {
     return material == Material::sand || material == Material::wetSand || material == Material::gravel;

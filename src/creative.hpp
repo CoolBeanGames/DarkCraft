@@ -17,7 +17,7 @@ inline const std::vector<Item>& creativeCatalog() {
             if(!validItem(item)) continue;
             const auto m=materialOf(item);
             if(portalBlock(m) || wheatCrop(m) || m==Material::fire || m==Material::burningCoal || m==Material::furnaceLit ||
-               acrossDoor(m) || openDoor(m) || upperDoor(m) || pairedBed(m) ||
+               (gate(m) && m!=Material::fenceGate) || acrossDoor(m) || openDoor(m) || upperDoor(m) || pairedBed(m) ||
                (liquid(m) && !sourceFluid(m)) ||
                (m>=Material::wallTorchXPos && m<=Material::eternalWallZNeg)) continue;
             result.push_back(item);

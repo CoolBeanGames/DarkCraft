@@ -1,4 +1,6 @@
 #include "portals.hpp"
+#include "livestock.hpp"
+#include "controller_crafting.hpp"
 #include "stations.hpp"
 #include "combat.hpp"
 #include <iostream>
@@ -302,6 +304,41 @@ int main() try {
        miningYield(doorPart(true,false,false))!=Item(Material::door)) return 49;
     const auto route=reactions.mobDetour({20.5,4,5.5},{20.5,4,8.5});
     if(!route || !reactions.safeMobStep(*route)) return 53;
+    World paddock;
+    for(int z=10;z<=16;++z) for(int x=10;x<=16;++x)
+        for(int y=3;y<=7;++y) paddock.set({x,y,z},y==3?Material::stone:Material::air);
+    const Cell barrier{11,4,11}, under{11,3,11}, beside{12,4,11};
+    paddock.set(barrier,Material::fence);
+    paddock.set(beside,Material::stone);
+    const auto faces=paddock.exposedFaces();
+    if(!paddock.overlaps({11.5,5.40,11.5}) || paddock.overlaps({11.5,5.56,11.5}) ||
+       !std::ranges::any_of(faces,[&](Face f){return f.cell==under && f.side==2;}) ||
+       !std::ranges::any_of(faces,[&](Face f){return f.cell==beside && f.side==1;})) return 56;
+    paddock.set(barrier,Material::fenceGate);
+    if(!paddock.overlaps({11.5,5.40,11.5})) return 57;
+    paddock.set(barrier,Material::fenceGateOpen);
+    if(paddock.overlaps({11.5,4,11.5})) return 58;
+    Livestock herd;
+    auto& ewe=herd.animals[0];
+    auto& partner=herd.animals[3];
+    auto& cow=herd.animals[1];
+    ewe.feet=Vec3{13.5,4,14.5};partner.feet=Vec3{14.5,4,14.5};cow.feet=Vec3{15.5,4,11.5};
+    DropField wool;
+    if(herd.use(paddock,{13.5,4.62,13.3},{0,0,1},3,Item::wheat,wool)!=Livestock::Use::fed ||
+       herd.use(paddock,{14.5,4.62,13.3},{0,0,1},3,Item::wheat,wool)!=Livestock::Use::fed) return 59;
+    herd.breed(paddock);
+    auto& lamb=herd.animals[Livestock::wildCount];
+    if(!lamb.feet || lamb.growth!=300 || ewe.love || partner.love) return 60;
+    if(herd.use(paddock,{14.,4.3,13.3},{0,0,1},3,Item::wheat,wool)!=Livestock::Use::fed ||
+       lamb.growth!=255 || lamb.love>0) return 61;
+    if(herd.use(paddock,{13.5,4.62,13.3},{0,0,1},3,Item::shears,wool)!=Livestock::Use::sheared ||
+       wool.entries().size()!=1 || ewe.woolRegrow!=60) return 62;
+    if(herd.use(paddock,{15.5,4.62,10.3},{0,0,1},3,Item::bucket,wool)!=Livestock::Use::milked) return 63;
+    Inventory supplies;
+    StationMenu recipeMenu;
+    supplies.hotbar.restore(0,{Item::ironIngot,2});
+    if(!fillControllerRecipe(supplies,recipeMenu,controllerRecipes[4]) || supplies.at(0).count ||
+       recipe(recipeMenu.personal,2)!=Stack{Item::shears,1}) return 64;
     auto worn=Stack{Item::pick,1,131};
     inventory.hotbar.restore(0,worn);
     if(!inventory.hotbar.damageTool()||inventory.at(0).count) return 12;

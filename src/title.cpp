@@ -18,7 +18,8 @@ struct Entry {
 };
 struct Title {
     std::filesystem::path saves;
-    HWND window{}, list{}, name{}, seed{}, primary{};
+    HWND window{}, list{}, name{}, seed{}, primary{}, padHint{};
+    bool controllerGlyphs=false;
     HFONT heading{}, labels{};
     HBRUSH background = CreateSolidBrush(RGB(19,22,21));
     HBRUSH field = CreateSolidBrush(RGB(31,37,34));
@@ -95,6 +96,9 @@ struct Title {
             primary=button(L"Create world",100,337,230,generate);
             button(L"Back",350,337,230,back);
         }
+        padHint=control(L"STATIC",next==create?L"D-PAD  Move focus     [A]  Create     [B]  Back     Keyboard for text":
+            L"D-PAD  Move focus     [A]  Select     [B]  Back",SS_CENTER,38,420,604,25);
+        ShowWindow(padHint,controllerGlyphs?SW_SHOW:SW_HIDE);
         InvalidateRect(window,nullptr,TRUE);
         SetFocus(next==create?name:primary);
     }
@@ -337,6 +341,9 @@ std::optional<WorldChoice> chooseWorld(HINSTANCE instance,const std::filesystem:
     while(!state.done && GetMessageW(&message,nullptr,0,0)>0) {
         if(message.message==WM_TIMER && message.hwnd==state.window && message.wParam==gamepadTimer) {
             const auto pad=gamepad.poll(GetForegroundWindow()==state.window);
+            if(pad.connected && pad.buttons!=pad.prior && !state.controllerGlyphs) {
+                state.controllerGlyphs=true;ShowWindow(state.padHint,SW_SHOW);
+            }
             if(pad.pressed(padB)) back();
             else if(pad.pressed(padA) || pad.pressed(padStart)) accept();
             else if(pad.pressed(padLeft) || pad.pressed(padRight) || pad.pressed(padUp) || pad.pressed(padDown)) {
@@ -348,9 +355,17 @@ std::optional<WorldChoice> chooseWorld(HINSTANCE instance,const std::filesystem:
                     SetFocus(next);
                 }
             }
-        } else if(message.message==WM_KEYDOWN && message.wParam==VK_RETURN) accept();
+        } else if(message.message==WM_KEYDOWN && message.wParam==VK_RETURN) {
+            state.controllerGlyphs=false;ShowWindow(state.padHint,SW_HIDE);
+            accept();
+        }
         else if(message.message==WM_KEYDOWN && message.wParam==VK_ESCAPE) back();
-        else if(!IsDialogMessageW(state.window,&message)) {
+        else {
+            if(state.controllerGlyphs && (message.message==WM_MOUSEMOVE || message.message==WM_LBUTTONDOWN ||
+                                          message.message==WM_KEYDOWN)) {
+                state.controllerGlyphs=false;ShowWindow(state.padHint,SW_HIDE);
+            }
+            if(IsDialogMessageW(state.window,&message)) continue;
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }

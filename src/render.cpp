@@ -1,5 +1,6 @@
 #include "render.hpp"
 #include "lighting.hpp"
+#include "controller_crafting.hpp"
 
 #include <windows.h>
 #include <objidl.h>
@@ -211,10 +212,20 @@ void icon(Stack stack, UiRect r, const unsigned* textures) {
             rect({r.x+r.width/3,r.y+3,r.width/4,4});
             rect({r.x+r.width/3,r.y+r.height-7,r.width/4,4});
         } else { glColor3f(.68f,.68f,.64f); rect({r.x+r.width/2-3,r.y+3,10,5}); }
-    } else if (stack.item>=Item::bucket && stack.item<=Item::lavaBucket) {
+    } else if(stack.item==Item::shears) {
+        glColor3f(.63f,.68f,.71f);
+        for(int i=0;i<r.height/2;++i) {
+            const int offset=i/3;
+            rect({r.x+r.width/2-2-offset,r.y+3+i,3,2});
+            rect({r.x+r.width/2+offset,r.y+3+i,3,2});
+        }
+        glColor3f(.58f,.24f,.20f);
+        rect({r.x+r.width/2-7,r.y+r.height-12,5,8});
+        rect({r.x+r.width/2+3,r.y+r.height-12,5,8});
+    } else if ((stack.item>=Item::bucket && stack.item<=Item::lavaBucket) || stack.item==Item::milkBucket) {
         glColor3f(.65f,.64f,.60f); rect({r.x+4,r.y+8,r.width-8,r.height-11});
         if(stack.item!=Item::bucket) {
-            if(stack.item==Item::waterBucket) glColor3f(.28f,.49f,.76f);else glColor3f(.95f,.37f,.09f);
+            if(stack.item==Item::waterBucket) glColor3f(.28f,.49f,.76f);else if(stack.item==Item::milkBucket) glColor3f(.96f,.94f,.85f);else glColor3f(.95f,.37f,.09f);
             rect({r.x+7,r.y+11,r.width-14,7});
         }
     } else if (stack.item == Item::coal || stack.item == Item::charcoal) {
@@ -323,7 +334,7 @@ void drawPause(unsigned font, int width, int height, int x, int y,
 }
 
 void drawInventory(unsigned font, int width, int height, const Inventory& inventory,
-                   int mouseX, int mouseY, const unsigned* textures, const SidePanel& side,bool creative) {
+                   int mouseX, int mouseY, const unsigned* textures, const SidePanel& side,bool creative,bool controller) {
     const InventoryLayout layout(width,height,int(side.items.size()),side.columns,side.catalog);
     const auto panel = layout.panel;
     glEnable(GL_BLEND);
@@ -338,7 +349,7 @@ void drawInventory(unsigned font, int width, int height, const Inventory& invent
     glColor3f(.92f, .83f, .66f);
     if(side.catalog) {
         print(font,panel.x+24,panel.y+30,"CREATIVE CATALOG");
-        print(font,panel.x+panel.width-104,panel.y+30,"TAB CLOSE");
+        print(font,panel.x+panel.width-104,panel.y+30,controller?"[B] CLOSE":"TAB CLOSE");
         glColor3f(.17f,.14f,.10f);
         rect({panel.x+24,panel.y+43,panel.width-48,25});
         glColor3f(.94f,.87f,.74f);
@@ -356,7 +367,7 @@ void drawInventory(unsigned font, int width, int height, const Inventory& invent
         }
         for(int i=0;i<Hotbar::slots;++i)
             slot(font,layout.slots[i],inventory.at(i),hover==i || inventory.hotbar.selected()==i,
-                char('0'+(i+1)%10),textures,"INF");
+                controller?0:char('0'+(i+1)%10),textures,"INF");
         const auto pageButton=[&](UiRect box,const char* label,bool enabled) {
             if(!enabled) return;
             glColor3f(.30f,.24f,.16f);
@@ -379,12 +390,12 @@ void drawInventory(unsigned font, int width, int height, const Inventory& invent
         return;
     }
     print(font, panel.x + 24, panel.y + 30, "PLAYER INVENTORY");
-    print(font, panel.x + panel.width - 104, panel.y + 30, "TAB CLOSE");
+    print(font, panel.x + panel.width - 104, panel.y + 30, controller?"[B] CLOSE":"TAB CLOSE");
     const int hover = layout.at(mouseX, mouseY);
     for (int i = 0; i < Inventory::slots; ++i) {
         const bool key = i < Hotbar::slots;
         slot(font, layout.slots[i], inventory.at(i), i == hover || (key && i == inventory.hotbar.selected()),
-             key ? char('0' + (i + 1) % Hotbar::slots) : 0, textures, key&&creative?"INF":nullptr);
+             key && !controller ? char('0' + (i + 1) % Hotbar::slots) : 0, textures, key&&creative?"INF":nullptr);
     }
     glColor3f(.76f, .69f, .56f);
     print(font, panel.x + 24, panel.y + 59, "EQUIPMENT");
@@ -752,11 +763,14 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
             for(int i=0;i<4;++i) boxes[segments++]={.21f,.09f+i*.25f,.92f,.79f,.17f+i*.25f,.98f};
         }
         else if(material==Material::sorrowPortalFloor) {
-            boxes[0]={0,.42f,0,1,.58f,1};
+            if(side!=2 && side!=3) return;
+            boxes[0]={0,.49f,0,1,.51f,1};
         } else if(material==Material::sorrowPortal) {
-            // Keep the plane visible for frames aligned on either axis.
-            boxes[0]={.42f,0,0,.58f,1,1};
-            boxes[1]={0,0,.42f,1,1,.58f};segments=2;
+            const bool alongX=world.get({cell.x-1,cell.y,cell.z})==material ||
+                              world.get({cell.x+1,cell.y,cell.z})==material;
+            if(alongX && side!=4 && side!=5) return;
+            if(!alongX && side!=0 && side!=1) return;
+            boxes[0]=alongX?Box{0,0,.49f,1,1,.51f}:Box{.49f,0,0,.51f,1,1};
         }
         else if(material==Material::pane) boxes[0]={0,0,.46f,1,1,.54f};
         else if(bedPart(material)) boxes[0]={0,0,0,1,.5f,1};
@@ -770,11 +784,26 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
                 boxes[segments++]={d.x<0?0.f:.38f,d.y>0?.55f:.16f,d.z<0?0.f:.38f,
                                     d.x>0?1.f:.62f,d.y>0?1.f:.38f,d.z>0?1.f:.62f};
             }
+        } else if(gate(material)) {
+            boxes[0]={0,0,.42f,.13f,1,.58f};
+            boxes[1]={.87f,0,.42f,1,1,.58f};
+            segments=2;
+            for(float y:{.37f,.69f}) {
+                if(gateOpen(material)) {
+                    boxes[segments++]={.08f,y,.50f,.18f,y+.11f,.96f};
+                    boxes[segments++]={.82f,y,.50f,.92f,y+.11f,.96f};
+                } else boxes[segments++]={.09f,y,.44f,.91f,y+.11f,.56f};
+            }
+            if(material>=Material::fenceGateAcross) for(int i=0;i<segments;++i) {
+                std::swap(boxes[i].x0,boxes[i].z0);
+                std::swap(boxes[i].x1,boxes[i].z1);
+            }
         } else if(material==Material::fence) {
             boxes[0]={.38f,0,.38f,.62f,1,.62f};
             for(int i:{0,1,4,5}) {
                 const auto d=neighbors[i];
-                if(!solid(world.get({cell.x+d.x,cell.y,cell.z+d.z}))) continue;
+                const auto adjacent=world.get({cell.x+d.x,cell.y,cell.z+d.z});
+                if(!solid(adjacent) && !gate(adjacent)) continue;
                 for(float h:{.37f,.69f}) {
                     Box rail{.43f,h,.43f,.57f,h+.11f,.57f};
                     if(d.x<0) rail.x0=0;
@@ -910,7 +939,7 @@ void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ, int pas
 void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
                          const char* overlay, const char* status, bool detailed, bool flashlight, const Inventory& inventory, float health,
                          const DropField& drops, float seconds, bool menuOpen, int mouseX, int mouseY, const GraphicsOptions& graphics,
-                         PausePage pause, float daylight, bool testDay, const SidePanel& side, float swing, std::optional<Vec3> enemy, bool hitFlash, bool dead,const std::array<Animal,3>& livestock, float aim,
+                         PausePage pause, float daylight, bool testDay, const SidePanel& side, float swing, std::optional<Vec3> enemy, bool hitFlash, bool dead,const std::array<Animal,Livestock::capacity>& livestock, float aim,
                          bool sleeping, const WorldEffects& effects) const {
     const int distance = graphics.distance;
     const int clipDistance = std::max(64 + 26 * distance, daylight > 0 ? 100 : 64);
@@ -1075,6 +1104,8 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         glPushMatrix();
         glTranslatef(float(p.x-referenceX),float(p.y),float(p.z-referenceZ));
         glRotatef(animal.yaw,0,1,0);
+        const auto size=animal.size();
+        glScalef(size,size,size);
         if(animal.chicken) {
             const auto light=std::max(daylight*.82f,effects.chickenLight);
             const auto plumage=animal.hit>0?Color{1,1,1}:Color{.92f*light,.89f*light,.76f*light};
@@ -1087,13 +1118,13 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
             continue;
         }
         const auto skin=entityTextures_[animal.sheep?1:2];
-        if(animal.hit<=0) {
+        if(animal.hit<=0 && animal.woolRegrow<=0) {
             glEnable(GL_TEXTURE_2D);
             glBindTexture(GL_TEXTURE_2D,skin?skin:textures_[int(animal.sheep?Material::wool:Material::soil)]);
         }
         const bool flash=animal.hit>0;
         const auto body=[&](float w,float h,float d,float x,float y,float z) {
-            dropBox(w,h,d,x,y,z,flash?Color{1,1,1}:Color{.91f,.91f,.91f},flash);
+            dropBox(w,h,d,x,y,z,flash?Color{1,1,1}:animal.woolRegrow>0?Color{.62f,.48f,.38f}:Color{.91f,.91f,.91f},flash || animal.woolRegrow>0);
         };
         body(animal.sheep?.65f:.77f,animal.sheep?.52f:.64f,animal.sheep?.86f:1.13f,0,.70f,0);
         body(animal.sheep?.32f:.42f,.38f,.42f,0,.89f,animal.sheep?.47f:.64f);
@@ -1101,6 +1132,13 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         for(float x:{-.20f,.20f}) for(float z:{-.27f,.27f})
             body(.15f,.46f,.15f,x,.24f,z+(x*z>0?step:-step));
         glDisable(GL_TEXTURE_2D);
+        if(animal.love>0 && animal.growth<=0) {
+            const float bob=.04f*std::sin(seconds*3.f);
+            const Color pink{.90f,.26f,.33f};
+            dropBox(.09f,.095f,.04f,-.045f,1.40f+bob,0,pink,true);
+            dropBox(.09f,.095f,.04f,.045f,1.40f+bob,0,pink,true);
+            dropBox(.085f,.085f,.04f,0,1.34f+bob,0,pink,true);
+        }
         const auto accent=flash?Color{1,1,1}:animal.sheep?Color{.26f,.20f,.17f}:Color{.83f,.74f,.57f};
         if(animal.sheep) {
             dropBox(.17f,.067f,.12f,-.23f,1.f,.49f,accent,flash);
@@ -1228,22 +1266,56 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     print(font, 18, 30, overlay);
     if (detailed) print(font, 18, 51, status);
 
+    const auto glyphs=[&](std::initializer_list<std::pair<const char*,const char*>> actions) {
+        int x=14;
+        const int y=height-28;
+        for(const auto& [button,label]:actions) {
+            const auto cap=12+8*int(std::strlen(button));
+            if(x+cap+8*int(std::strlen(label))+10>width) break;
+            glColor3f(.18f,.23f,.22f); rect({x,y,cap,20});
+            glColor3f(.91f,.87f,.73f); print(font,x+6,y+14,button);
+            glColor3f(.87f,.85f,.78f); print(font,x+cap+5,y+14,label);
+            x+=cap+8*int(std::strlen(label))+18;
+        }
+    };
     if (dead) {
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
         glColor4f(.25f,.032f,.025f,.76f); rect({0,0,width,height});
         glDisable(GL_BLEND);
         glColor3f(1.f,.85f,.74f);
         print(font,width/2-36,height/2-20,"YOU DIED");
-        print(font,width/2-96,height/2+18,"ENTER OR CLICK TO RESPAWN");
+        print(font,width/2-96,height/2+18,effects.controllerGlyphs?"A  RESPAWN":"ENTER OR CLICK TO RESPAWN");
         return;
     }
     if (testDay) print(font, 18, 72, "F3 TEST DAY CYCLE");
     if (pause != PausePage::closed) {
         drawPause(font, width, height, mouseX, mouseY, graphics, pause);
+        if(effects.controllerGlyphs) glyphs({{"LS","Move pointer"},{"A","Select"},{"B","Back"}});
         return;
     }
     if (menuOpen) {
-        drawInventory(font, width, height, inventory, mouseX, mouseY, textures_, side,effects.creative);
+        drawInventory(font, width, height, inventory, mouseX, mouseY, textures_, side,effects.creative,effects.controllerGlyphs);
+        if(effects.recipeSelection>=0) {
+            const UiRect panel{width/2-135,height/2-137,270,274};
+            glColor3f(.075f,.09f,.085f);rect(panel);
+            glColor3f(.93f,.87f,.72f);print(font,panel.x+16,panel.y+22,"RECIPE BOOK");
+            for(int i=0;i<int(controllerRecipes.size());++i) {
+                const int y=panel.y+40+i*22;
+                if(i==effects.recipeSelection) {
+                    glColor3f(.24f,.33f,.28f);rect({panel.x+8,y-15,panel.width-16,20});
+                }
+                const auto& preset=controllerRecipes[i];
+                if(preset.width>effects.recipeGrid || preset.height>effects.recipeGrid) glColor3f(.55f,.55f,.51f);
+                else glColor3f(.91f,.86f,.72f);
+                print(font,panel.x+16,y,preset.name);
+            }
+            if(effects.recipeFeedback) print(font,panel.x+12,panel.y+255,effects.recipeFeedback);
+            glyphs({{"D-PAD","Browse"},{"A","Fill grid"},{"Y","Craft"},{"B","Back"}});
+        } else if(effects.controllerGlyphs) {
+            if(!side.catalog && side.title && std::string_view(side.title).starts_with("CRAFTING"))
+                glyphs({{"D-PAD","Slots"},{"A","Stack"},{"X","Split / place one"},{"Y","Quick move"},{"RB","Recipes"},{"B","Close"}});
+            else glyphs({{"D-PAD","Slots"},{"A","Stack"},{"X","Split / place one"},{"Y","Quick move"},{"B","Close"}});
+        }
         return;
     }
     const auto& hotbar = inventory.hotbar;
@@ -1252,7 +1324,7 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     const int topSlot = height - size - 24;
     for (int i = 0; i < Hotbar::slots; ++i)
         slot(font, {start + i * size, topSlot, size - 3, size - 3}, hotbar.stacks()[i],
-             i == hotbar.selected(), char('0' + (i + 1) % Hotbar::slots), textures_,effects.creative?"INF":nullptr);
+             i == hotbar.selected(), effects.controllerGlyphs?0:char('0' + (i + 1) % Hotbar::slots), textures_,effects.creative?"INF":nullptr);
     char label[96];
     const auto name = itemName(hotbar.selectedStack().item);
     std::snprintf(label, sizeof(label), "%.*s", int(name.size()), name.data());
@@ -1276,6 +1348,7 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     }
     glColor3f(.9f, .87f, .79f);
     print(font, start, topSlot - 8, label);
+    if(effects.controllerGlyphs) glyphs({{"RT","Mine / attack"},{"LT","Use / place"},{"LB/RB","Hotbar"},{"A","Jump"},{"Y","Inventory"}});
 }
 
 bool saveFrame(const std::filesystem::path& path, int width, int height) {

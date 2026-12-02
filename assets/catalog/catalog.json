@@ -114,7 +114,11 @@
     {"id":110,"name":"Door upper","texture":"textures/block-110.png","mass":6,"health":8,"contact_damage":0,"resistance":1,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":21},
     {"id":111,"name":"Open door","texture":"textures/block-111.png","mass":6,"health":8,"contact_damage":0,"resistance":1,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":21},
     {"id":112,"name":"Meltwater","texture":"textures/block-112.png","mass":8,"health":6,"contact_damage":0,"resistance":0,"effective_tool":0,"effective_block":0,"emission":0,"light_radius":0,"mined_item":112},
-    {"id":113,"name":"Sorrow portal","texture":"textures/block-113.png","mass":0,"health":1,"contact_damage":0,"resistance":0,"effective_tool":0,"effective_block":0,"emission":0.48,"light_radius":6,"mined_item":0}
+    {"id":113,"name":"Sorrow portal","texture":"textures/block-113.png","mass":0,"health":1,"contact_damage":0,"resistance":0,"effective_tool":0,"effective_block":0,"emission":0.48,"light_radius":6,"mined_item":0},
+    {"id":114,"name":"Fence gate","texture":"textures/block-114.png","mass":8,"health":6,"contact_damage":0,"resistance":0,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":114},
+    {"id":115,"name":"Fence gate","texture":"textures/block-115.png","mass":8,"health":6,"contact_damage":0,"resistance":0,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":114},
+    {"id":116,"name":"Fence gate","texture":"textures/block-116.png","mass":8,"health":6,"contact_damage":0,"resistance":0,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":114},
+    {"id":117,"name":"Fence gate","texture":"textures/block-117.png","mass":8,"health":6,"contact_damage":0,"resistance":0,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":114}
   ],
   "items": [
     {"id":1,"name":"Slate","texture":"textures/block-1.png","material_id":1,"tool":0,"tier":0,"durability":0},
@@ -230,6 +234,10 @@
     {"id":111,"name":"Open door","texture":"textures/block-111.png","material_id":111,"tool":0,"tier":0,"durability":0},
     {"id":112,"name":"Meltwater","texture":"textures/block-112.png","material_id":112,"tool":0,"tier":0,"durability":0},
     {"id":113,"name":"Sorrow portal","texture":"textures/block-113.png","material_id":113,"tool":0,"tier":0,"durability":0},
+    {"id":114,"name":"Fence gate","texture":"textures/block-114.png","material_id":114,"tool":0,"tier":0,"durability":0},
+    {"id":115,"name":"Fence gate","texture":"textures/block-115.png","material_id":115,"tool":0,"tier":0,"durability":0},
+    {"id":116,"name":"Fence gate","texture":"textures/block-116.png","material_id":116,"tool":0,"tier":0,"durability":0},
+    {"id":117,"name":"Fence gate","texture":"textures/block-117.png","material_id":117,"tool":0,"tier":0,"durability":0},
     {"id":128,"name":"Stone pick","texture":"textures/item-128.png","material_id":0,"tool":1,"tier":2,"durability":132},
     {"id":129,"name":"Helmet","texture":"textures/item-129.png","material_id":0,"tool":0,"tier":0,"durability":0},
     {"id":130,"name":"Armor","texture":"textures/item-130.png","material_id":0,"tool":0,"tier":0,"durability":0},
@@ -310,6 +318,8 @@
     {"id":219,"name":"Enriched energenium","texture":"textures/item-219.png","material_id":0,"tool":0,"tier":0,"durability":0},
     {"id":220,"name":"Energenium ingot","texture":"textures/item-220.png","material_id":0,"tool":0,"tier":0,"durability":0},
     {"id":221,"name":"Crystal sword","texture":"textures/item-221.png","material_id":0,"tool":5,"tier":6,"durability":600},
+    {"id":222,"name":"Shears","texture":"textures/item-222.png","material_id":0,"tool":0,"tier":0,"durability":238},
+    {"id":223,"name":"Milk bucket","texture":"textures/item-223.png","material_id":0,"tool":0,"tier":0,"durability":0},
     {"id":224,"name":"Copper helmet","texture":"textures/item-224.png","material_id":0,"tool":0,"tier":0,"durability":0},
     {"id":225,"name":"Copper armor","texture":"textures/item-225.png","material_id":0,"tool":0,"tier":0,"durability":0},
     {"id":226,"name":"Copper legs","texture":"textures/item-226.png","material_id":0,"tool":0,"tier":0,"durability":0},

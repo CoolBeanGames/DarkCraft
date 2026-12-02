@@ -67,6 +67,8 @@ Stack recipe(const std::array<Stack, 9>& grid, int side) {
     if(match(grid,side,{"A","A","s"},Item::crystal,Item::stick)) return {Item::crystalSword,1};
     if(match(grid,side,{"A"},Item::bone)) return {Item::boneMeal,3};
     if(match(grid,side,{"AAA","AAA","sss"},Item::gunpowder,Item(gravel))) return {tnt,1};
+    if(match(grid,side,{"A "," A"},Item::ironIngot) || match(grid,side,{" A","A "},Item::ironIngot)) return {Item::shears,1};
+    if(match(grid,side,{"sAs","sAs"},wood)) return {fenceGate,1};
     if (match(grid,side,{"AsA","AsA"},wood)) return {fence,3};
     if (match(grid,side,{"AAA","AAA"," s "},Item(ember),Item(ironBlock))) return {eternalTorch,1};
     if (match(grid,side,{"A A","AsA"," A "},Item::ironIngot,Item(chest))) return {hopper,1};

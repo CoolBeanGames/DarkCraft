@@ -269,6 +269,10 @@ bool World::overlaps(Vec3 feet) const {
     const Cell low = cellAt(feet + Vec3{-.28f, .001f, -.28f});
     const Cell high = cellAt(feet + Vec3{.28f, 1.76f, .28f});
     if (!contains(low) || !contains(high)) return true;
+    for(int z=low.z;z<=high.z;++z) for(int x=low.x;x<=high.x;++x) {
+        const auto below=get({x,low.y-1,z});
+        if((below==Material::fence || (gate(below)&&!gateOpen(below))) && feet.y<low.y+.55) return true;
+    }
     for (int y = low.y; y <= high.y; ++y)
         for (int z = low.z; z <= high.z; ++z)
             for (int x = low.x; x <= high.x; ++x)

@@ -14,10 +14,11 @@ struct WorldEffects {
     std::vector<Vec3> fish;
     std::array<std::optional<HostileVisual>,3> hostiles;
     std::vector<std::pair<Vec3,Vec3>> arrows;
-    bool underwater=false,creative=false;
+    bool underwater=false,creative=false,controllerGlyphs=false;
     float enemyDeath=0, enemyGait=0, enemyStride=0, chickenLight=.10f;
     std::optional<Cell> crack;
-    int crackStage=0;
+    int crackStage=0, recipeSelection=-1, recipeGrid=2;
+    const char* recipeFeedback=nullptr;
     Material crackedMaterial=Material::air;
 };
 
@@ -34,7 +35,7 @@ public:
               const char* overlay, const char* status, bool detailed, bool flashlight, const Inventory& inventory, float health,
               const DropField& drops, float seconds, bool menuOpen, int mouseX, int mouseY, const GraphicsOptions& graphics,
               PausePage pause, float daylight, bool testDay, const SidePanel& side, float swing, std::optional<Vec3> enemy, bool hitFlash, bool dead,
-              const std::array<Animal,3>& livestock, float aim,
+              const std::array<Animal,Livestock::capacity>& livestock, float aim,
               bool sleeping, const WorldEffects& effects={}) const;
 private:
     struct Mesh {

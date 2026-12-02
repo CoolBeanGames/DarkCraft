@@ -16,6 +16,7 @@
 #include "combat.hpp"
 #include "game_audio.hpp"
 #include "gamepad.hpp"
+#include "controller_crafting.hpp"
 #include "livestock.hpp"
 
 #include <algorithm>
@@ -36,6 +37,10 @@ using Clock = std::chrono::steady_clock;
 constexpr float radians = std::numbers::pi_v<float> / 180.f;
 constexpr float miningReach = 9.f, placementReach = 6.f;
 constexpr float step = 1.f / 120.f;
+constexpr double dayDuration=600., nightDuration=300.;
+float daylightAt(double seconds) {
+    return float(std::clamp((dayDuration-seconds)/20.,0.,1.));
+}
 
 GameAudio* gameAudio = nullptr;
 void play(Sound sound) { if (gameAudio) gameAudio->play(sound); }
@@ -209,6 +214,10 @@ struct Input {
     std::vector<MenuClick> menuClicks;
     POINT center{};
     PadStick cursorRemainder{};
+    bool controllerGlyphs=false, recipeBrowser=false;
+    int recipeIndex=0;
+    const char* recipeFeedback=nullptr;
+    std::optional<POINT> padCursor;
     PausePage pause = PausePage::closed;
     std::optional<POINT> pauseClick;
     GraphicsOptions graphics{DARKCRAFT_BOUNCES + 1, 0};
@@ -219,7 +228,7 @@ struct Input {
     std::string catalogQuery;
     bool searchCatalog=false;
     Clock::time_point lastJumpPress{};
-    float daySeconds = 0;
+    double daySeconds = 0;
 } input;
 
 void releaseMouse() {
@@ -247,6 +256,7 @@ void captureMouse(HWND window) {
 void toggleInventory(HWND window) {
     if (input.inventoryOpen) {
         input.inventoryOpen = false;
+        input.recipeBrowser=false;
         input.endMenu = true;
         if (GetCapture() == window) ReleaseCapture();
         if (input.recapture && GetFocus() == window) captureMouse(window);
@@ -312,12 +322,67 @@ void jumpPressed() {
     } else input.lastJumpPress=now;
 }
 
-void controllerMenu(HWND window,const PadState& pad,int width,int height,float seconds) {
+void controllerMenu(HWND window,const PadState& pad,Player& player,int width,int height,float seconds) {
     POINT pointer{};
     GetCursorPos(&pointer);
     ScreenToClient(window,&pointer);
-    const float dx=pad.move.x+float(pad.held(padRight))-float(pad.held(padLeft));
-    const float dy=-pad.move.y+float(pad.held(padDown))-float(pad.held(padUp));
+    const bool browse=input.inventoryOpen && player.creative && player.station.kind==Material::air;
+    auto warp=[&] {
+        if(pointer.x<0 || pointer.y<0 || pointer.x>=width || pointer.y>=height) return;
+        input.padCursor=pointer;
+        auto screen=pointer;
+        ClientToScreen(window,&screen);
+        SetCursorPos(screen.x,screen.y);
+    };
+    if(input.inventoryOpen && !browse && supportsRecipes(player.station) && pad.pressed(padRB)) {
+        input.recipeBrowser=!input.recipeBrowser;
+        input.recipeFeedback=nullptr;
+        return;
+    }
+    if(input.recipeBrowser) {
+        const int delta=int(pad.pressed(padDown))-int(pad.pressed(padUp));
+        if(delta) {
+            input.recipeIndex=(input.recipeIndex+delta+int(controllerRecipes.size()))%int(controllerRecipes.size());
+            input.recipeFeedback=nullptr;
+        }
+        if(pad.pressed(padA) || pad.pressed(padY)) {
+            const auto& preset=controllerRecipes[input.recipeIndex];
+            if(preset.width>player.station.side() || preset.height>player.station.side())
+                input.recipeFeedback="Requires a crafting table";
+            else if(!fillControllerRecipe(player.inventory,player.station,preset))
+                input.recipeFeedback="Need ingredients and an empty grid";
+            else if(pad.pressed(padY)) {
+                StationInventory crafting(player.inventory,player.station,player.stations,player.creative);
+                crafting.quickMove(Inventory::slots+player.station.side());
+                input.recipeFeedback=recipe(player.station.grid(),player.station.side()).count?
+                    "Inventory full. Recipe remains in grid":"Crafted";
+            } else input.recipeFeedback="Recipe placed in the grid";
+        }
+        return;
+    }
+    const int directionX=int(pad.pressed(padRight))-int(pad.pressed(padLeft));
+    const int directionY=int(pad.pressed(padDown))-int(pad.pressed(padUp));
+    if(input.inventoryOpen && (directionX || directionY)) {
+        const auto matches=browse?creativeMatches(input.catalogQuery):std::vector<Item>{};
+        const int extra=browse?std::clamp(int(matches.size())-input.catalogPage*creativePageSize,0,creativePageSize):player.station.count();
+        const InventoryLayout layout(width,height,extra,browse?10:player.station.columns(),browse);
+        StationInventory station(player.inventory,player.station,player.stations,player.creative);
+        std::optional<POINT> best;
+        double score=1e12;
+        for(int i=0;i<int(layout.slots.size());++i) {
+            const auto& slot=layout.slots[i];
+            if(slot.width<=0 || (!browse && i>=Inventory::slots && !station.available(i-Inventory::slots))) continue;
+            const POINT center{slot.x+slot.width/2,slot.y+slot.height/2};
+            const double dx=center.x-pointer.x,dy=center.y-pointer.y;
+            const double primary=directionX?directionX*dx:directionY*dy;
+            const double secondary=directionX?dy:dx;
+            const double candidate=primary*primary+secondary*secondary*4.;
+            if(primary>3 && candidate<score) {best=center;score=candidate;}
+        }
+        if(best) {pointer=*best;warp();}
+    }
+    const float dx=pad.move.x+(input.inventoryOpen?0.f:float(pad.held(padRight))-float(pad.held(padLeft)));
+    const float dy=-pad.move.y+(input.inventoryOpen?0.f:float(pad.held(padDown))-float(pad.held(padUp)));
     if(dx!=0 || dy!=0) {
         const bool outside=pointer.x<0 || pointer.y<0 || pointer.x>=width || pointer.y>=height;
         if(outside) pointer=POINT{width/2,height/2};
@@ -329,9 +394,7 @@ void controllerMenu(HWND window,const PadState& pad,int width,int height,float s
         };
         pointer.x=std::clamp(pointer.x+delta(dx,input.cursorRemainder.x),0L,long(width-1));
         pointer.y=std::clamp(pointer.y+delta(dy,input.cursorRemainder.y),0L,long(height-1));
-        auto screen=pointer;
-        ClientToScreen(window,&screen);
-        SetCursorPos(screen.x,screen.y);
+        warp();
     }
     if(input.pause!=PausePage::closed) {
         if(pad.pressed(padA)) input.pauseClick=pointer;
@@ -339,10 +402,10 @@ void controllerMenu(HWND window,const PadState& pad,int width,int height,float s
     }
     const auto menu=[&](MenuButton b){input.menuClicks.push_back({b,int(pointer.x),int(pointer.y)});};
     if(pad.pressed(padA)) menu(MenuButton::leftDown);
-    else if(pad.held(padA) && (dx!=0 || dy!=0)) menu(MenuButton::leftMove);
+    else if(pad.held(padA) && (dx!=0 || dy!=0 || directionX || directionY)) menu(MenuButton::leftMove);
     if(pad.released(padA)) menu(MenuButton::leftUp);
     if(pad.pressed(padX)) menu(MenuButton::rightDown);
-    else if(pad.held(padX) && (dx!=0 || dy!=0)) menu(MenuButton::rightMove);
+    else if(pad.held(padX) && (dx!=0 || dy!=0 || directionX || directionY)) menu(MenuButton::rightMove);
     if(pad.released(padX)) menu(MenuButton::rightUp);
     if(pad.pressed(padY)) menu(MenuButton::quickMove);
 }
@@ -356,8 +419,14 @@ void applyController(HWND window,const PadState& pad,Player& player,int width,in
             input.menuClicks.push_back({MenuButton::cancel,0,0});
         return;
     }
+    if(pad.buttons!=pad.prior || pad.mine!=pad.priorMine || pad.use!=pad.priorUse || std::hypot(pad.move.x,pad.move.y)>.04f || std::hypot(pad.look.x,pad.look.y)>.04f)
+        input.controllerGlyphs=true;
     if(input.dead) {
         if(pad.pressed(padA)) input.respawnPressed=true;
+        return;
+    }
+    if(input.recipeBrowser && pad.pressed(padB)) {
+        input.recipeBrowser=false;
         return;
     }
     const bool menuWasOpen=input.inventoryOpen || input.pause!=PausePage::closed;
@@ -372,7 +441,7 @@ void applyController(HWND window,const PadState& pad,Player& player,int width,in
         if(input.padMining) input.miningInterrupted=true;
         input.padMining=input.padUsing=input.padSprint=false;
         player.bowCharge=0;
-        if(menuOpen && menuWasOpen) controllerMenu(window,pad,width,height,seconds);
+        if(menuOpen && menuWasOpen) controllerMenu(window,pad,player,width,height,seconds);
         return;
     }
     if(pad.pressed(padA)) jumpPressed();
@@ -434,6 +503,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
     case WM_SIZE:
     case WM_MOVE: releaseMouse(); break;
     case WM_LBUTTONDOWN:
+        input.controllerGlyphs=false;
         if (input.dead) { input.respawnPressed = true; return 0; }
         if (input.pause != PausePage::closed) {
             input.pauseClick = POINT{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
@@ -448,12 +518,16 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         else captureMouse(window);
         return 0;
     case WM_RBUTTONDOWN:
+        input.controllerGlyphs=false;
         if (input.inventoryOpen) {
             SetCapture(window);
             queueMenuClick(MenuButton::rightDown, lparam);
         } else { input.place = input.captured; input.rightHeld=input.captured; input.forcePlace=(wparam&MK_CONTROL)!=0; }
         return 0;
     case WM_MOUSEMOVE:
+        if(input.padCursor && input.padCursor->x==GET_X_LPARAM(lparam) && input.padCursor->y==GET_Y_LPARAM(lparam))
+            input.padCursor.reset();
+        else if(!input.captured) {input.controllerGlyphs=false;input.recipeBrowser=false;}
         if (input.pause == PausePage::graphics && (wparam & MK_LBUTTON)) {
             RECT bounds{};
             GetClientRect(window, &bounds);
@@ -486,6 +560,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         input.miningInterrupted = true;
         return 0;
     case WM_MOUSEWHEEL:
+        input.controllerGlyphs=false;
         input.wheelDelta += GET_WHEEL_DELTA_WPARAM(wparam);
         input.selected = (input.selected - input.wheelDelta / WHEEL_DELTA % Hotbar::slots + Hotbar::slots) % Hotbar::slots;
         input.wheelDelta %= WHEEL_DELTA;
@@ -505,6 +580,8 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         }
         break;
     case WM_KEYDOWN:
+        input.controllerGlyphs=false;
+        input.recipeBrowser=false;
         if (lparam & (1L << 30)) return 0;
         if (input.dead) {
             if (wparam == VK_RETURN) input.respawnPressed = true;
@@ -757,7 +834,23 @@ bool consumeArrow(Inventory& inv) {
     return false;
 }
 
-bool interact(World& world, SceneRenderer& renderer, Player& player, HWND window) {
+bool interact(World& world, SceneRenderer& renderer, Player& player, HWND window,Dimension dimension=Dimension::overworld) {
+    const auto heldItem=player.inventory.hotbar.selectedStack().item;
+    if(world.outdoors() && dimension==Dimension::overworld) {
+        using Use=Livestock::Use;
+        switch(player.livestock.use(world,player.eye(),player.direction(),placementReach,heldItem,player.drops)) {
+        case Use::fed: if(!player.creative) player.inventory.hotbar.consume();return true;
+        case Use::sheared: player.wearTool();return true;
+        case Use::milked:
+            if(player.creative) {
+                auto milk=Stack{Item::milkBucket,1};
+                player.inventory.collect(milk);
+            } else player.inventory.hotbar.restore(player.inventory.hotbar.selected(),{Item::milkBucket,1});
+            return true;
+        case Use::unavailable: return true;
+        case Use::none: break;
+        }
+    }
     const auto hit = world.trace(player.eye(), player.direction(), placementReach);
     if (!hit) return false;
     const auto cell = hit->block;
@@ -766,6 +859,8 @@ bool interact(World& world, SceneRenderer& renderer, Player& player, HWND window
         Vec3 respawn{cell.x+.5,cell.y+1.,cell.z+.5};
         player.bedSpawn=respawn;
         player.sleeping=!player.sleeping;
+        if(player.sleeping && input.dayTest && dimension==Dimension::overworld && input.daySeconds>=dayDuration)
+            input.daySeconds=0.;
         return true;
     }
     const auto held=player.inventory.hotbar.selectedStack().item;
@@ -813,6 +908,12 @@ bool interact(World& world, SceneRenderer& renderer, Player& player, HWND window
             if(!player.creative) player.inventory.hotbar.restore(selected,{Item::bucket,1});
             if(!world.outdoors()) renderer.rebuild(world);
         }
+        return true;
+    }
+    if(gate(kind)) {
+        const auto next=Material(int(Material::fenceGate)+((int(kind)-int(Material::fenceGate))^1));
+        if(world.set(cell,next) && !gateOpen(next) && world.overlaps(player.feet)) world.set(cell,kind);
+        rebuild();
         return true;
     }
     if (isDoor(kind)) {
@@ -983,10 +1084,10 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
         !solid(world.get({cell.x,cell.y-1,cell.z})))) return;
     const auto wall=[&](int dx,int dz) { return int(solid(world.get({cell.x+dx,cell.y,cell.z+dz})))+
         int(solid(world.get({upper.x+dx,upper.y,upper.z+dz}))); };
-    const int alongX=material==Material::door ? wall(1,0)+wall(-1,0) : 0;
-    const int alongZ=material==Material::door ? wall(0,1)+wall(0,-1) : 0;
+    const int alongX=(material==Material::door || gate(material)) ? wall(1,0)+wall(-1,0) : 0;
+    const int alongZ=(material==Material::door || gate(material)) ? wall(0,1)+wall(0,-1) : 0;
     const bool across=alongZ>alongX || (alongZ==alongX && std::abs(player.direction().x)>std::abs(player.direction().z));
-    if (!world.set(cell,material==Material::door?doorPart(across,false,false):material)) return;
+    if (!world.set(cell,material==Material::door?doorPart(across,false,false):gate(material)&&across?Material::fenceGateAcross:material)) return;
     const bool addedUpper = material == Material::door && world.set(upper,doorPart(across,true,false));
     if (world.overlaps(player.feet) || (material == Material::door && !addedUpper)) {
         world.set(cell, previous);
@@ -1071,7 +1172,7 @@ void loadPlayer(const std::filesystem::path& root, Player& player) {
     int version = 0, selected = 0, flashlight = 0;
     Player saved;
     if (!(in >> version >> saved.feet.x >> saved.feet.y >> saved.feet.z >>
-          saved.yaw >> saved.pitch >> saved.health >> selected >> flashlight) || (version < 1 || version > 5) ||
+          saved.yaw >> saved.pitch >> saved.health >> selected >> flashlight) || (version < 1 || version > 6) ||
         !std::isfinite(saved.feet.x) || !std::isfinite(saved.feet.y) || !std::isfinite(saved.feet.z) ||
         !std::isfinite(saved.yaw) || !std::isfinite(saved.pitch) || !std::isfinite(saved.health) ||
         std::abs(saved.feet.x) >= Overworld::horizontalLimit || std::abs(saved.feet.z) >= Overworld::horizontalLimit ||
@@ -1151,6 +1252,27 @@ void loadPlayer(const std::filesystem::path& root, Player& player) {
                 throw std::runtime_error("Invalid recovered stack.");
         }
     }
+    if(version>=6) {
+        unsigned count=0;
+        if(!(in>>count) || count>Livestock::capacity) throw std::runtime_error("Invalid livestock count.");
+        std::array<bool,Livestock::capacity> seen{};
+        for(unsigned n=0;n<count;++n) {
+            unsigned index=0;
+            Animal animal;
+            Vec3 position;
+            if(!(in>>index>>animal.sheep>>animal.chicken>>position.x>>position.y>>position.z
+                   >>animal.health>>animal.growth>>animal.love>>animal.cooldown>>animal.woolRegrow) ||
+               index>=Livestock::capacity || seen[index] || !std::isfinite(position.x) || !std::isfinite(position.y) ||
+               !std::isfinite(position.z) || std::abs(position.x)>=Overworld::horizontalLimit ||
+               std::abs(position.z)>=Overworld::horizontalLimit || position.y<minY || position.y>=maxY ||
+               !(animal.health>0 && animal.health<=10 && animal.growth>=0 && animal.growth<=300 &&
+                 animal.love>=0 && animal.love<=45 && animal.cooldown>=0 && animal.cooldown<=60 &&
+                 animal.woolRegrow>=0 && animal.woolRegrow<=60))
+                throw std::runtime_error("Invalid saved livestock.");
+            animal.feet=position;animal.managed=true;
+            seen[index]=true;saved.livestock.animals[index]=animal;
+        }
+    }
     saved.inventory.hotbar.select(selected);
     player = std::move(saved);
     input.selected = selected;
@@ -1162,7 +1284,7 @@ void savePlayer(const std::filesystem::path& root, const Player& player) {
     std::ofstream out(temporary);
     out.imbue(std::locale::classic());
     out.precision(17);
-    out << 5 << ' ' << player.feet.x << ' ' << player.feet.y << ' ' << player.feet.z << ' '
+    out << 6 << ' ' << player.feet.x << ' ' << player.feet.y << ' ' << player.feet.z << ' '
         << player.yaw << ' ' << player.pitch << ' ' << player.health << ' ' << player.inventory.hotbar.selected()
         << ' ' << int(input.flashlight) << '\n';
     auto writeStack = [&](Stack stack) { out << unsigned(stack.item) << ' ' << stack.count << ' ' << stack.wear << '\n'; };
@@ -1196,6 +1318,13 @@ void savePlayer(const std::filesystem::path& root, const Player& player) {
     out << '\n';
     out << player.overflow.size() << '\n';
     for(const auto& [item,amount]:player.overflow) out << unsigned(item) << ' ' << amount << '\n';
+    out << std::ranges::count_if(player.livestock.animals,[](const Animal& a){return a.managed && a.feet.has_value();}) << '\n';
+    for(std::size_t i=0;i<player.livestock.animals.size();++i) {
+        const auto& a=player.livestock.animals[i];
+        if(!a.managed || !a.feet) continue;
+        out<<i<<' '<<a.sheep<<' '<<a.chicken<<' '<<a.feet->x<<' '<<a.feet->y<<' '<<a.feet->z<<' '
+           <<a.health<<' '<<a.growth<<' '<<a.love<<' '<<a.cooldown<<' '<<a.woolRegrow<<'\n';
+    }
     out.close();
     if (!out) throw std::runtime_error("Could not write the player save.");
     std::filesystem::rename(temporary, root / "player.txt");
@@ -1217,12 +1346,18 @@ void verifyPlayerCheckpoint(const std::filesystem::path& root) {
     furnace.progress = 2;
     furnace.burn = 12;
     source.station.personal[3] = {Item::stick,2};
+    auto& lamb=source.livestock.animals[Livestock::wildCount];
+    lamb.feet=Vec3{-2.5,8,6.5};
+    lamb.managed=true;lamb.growth=180;lamb.woolRegrow=12;
     savePlayer(root, source);
     source.inventory.hotbar.consume();
     savePlayer(root, source);
 
     Player restored;
     loadPlayer(root, restored);
+    const auto& savedLamb=restored.livestock.animals[Livestock::wildCount];
+    if(!savedLamb.feet || savedLamb.growth!=180 || savedLamb.woolRegrow!=12)
+        throw std::runtime_error("Livestock checkpoint lost a lamb.");
     input.selected = 0;
     if (restored.feet.x != source.feet.x || restored.feet.z != source.feet.z ||
         restored.inventory.hotbar.selected() != 3 || restored.inventory.hotbar.selectedStack().material() != Material::timber ||
@@ -1585,6 +1720,12 @@ void verifySurvivalInterface(HWND window, World& world, SceneRenderer& renderer)
     player.inventory.hotbar.restore(0,{Material::stone,2});
     const Cell target{0,51,3};
     const auto previous = world.get(target);
+    world.set(target,Material::bed);
+    player.pitch=-5;input.dayTest=true;input.daySeconds=dayDuration+15;
+    if(!interact(world,renderer,player,window) || input.daySeconds!=0. || !player.sleeping ||
+       daylightAt(dayDuration)!=0.f || daylightAt(0.)!=1.f)
+        throw std::runtime_error("Overworld bed did not skip the night.");
+    input.dayTest=false;player.sleeping=false;player.pitch=0;
     world.set(target,Material::craftingTable);
     if (!interact(world,renderer,player,window) || !input.inventoryOpen ||
         player.station.side()!=3 || world.get({0,51,2}) != Material::air ||
@@ -1742,6 +1883,12 @@ void benchmarkWorldSystems(World& world,Player& player) {
     player.livestock.animals[2].feet=Vec3{-.5,49,1};
     player.livestock.animals[0].feet=Vec3{-3.2,49,-1.3};
     player.livestock.animals[1].feet=Vec3{3.2,49,-.6};
+    player.livestock.animals[1].love=30;
+    player.livestock.animals[0].woolRegrow=45;
+    auto& lamb=player.livestock.animals[Livestock::wildCount];
+    lamb=Animal{true,false};lamb.growth=275;lamb.feet=Vec3{-2.3,49,-.7};
+    world.set({-3,49,2},Material::fence);
+    world.set({-2,49,2},Material::fenceGate);
     player.inventory.hotbar.select(3);
     for(int i=0;i<15;++i) world.simulateBlocks(.15,player.feet);
 }
@@ -1777,9 +1924,9 @@ bool verifyDistantPixel(int width, int height, bool visible) {
     return strongest <= 5 && black(litWall);
 }
 
-bool canClearBlock() {
+bool canClearBlock(Material material=Material::ironstone) {
     World test;
-    test.set({20, 1, 9}, Material::ironstone);
+    test.set({20, 1, 9}, material);
     Player player;
     for (int i = 0; i < 42; ++i) player.move(test, 1.f, 0.f, i == 0);
     return player.feet.z > 9.f && player.feet.y >= 2.f;
@@ -1873,7 +2020,8 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
     input = {};
     const auto seed=choice ? choice->seed : World::defaultSeed;
     if (!benchmark) loadGraphics();
-    if (benchmark && !canClearBlock()) throw std::runtime_error("Jump could not clear a full block.");
+    if(benchmark && (!canClearBlock() || canClearBlock(Material::fence) || canClearBlock(Material::fenceGate)))
+        throw std::runtime_error("Jump height or fence clearance failed.");
     Window window;
     window.open(instance, benchmark);
     if (benchmark) {verifyInventoryWindow(window.handle);verifyControllerWindow(window.handle);}
@@ -1950,7 +2098,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
     float hopperTick=0;
     float stationTick = 0, footstep = 0, mobSound = 0, sheepSound=3, damageSound = 0;
     float monsterStep=0;
-    std::array<float,3> animalSteps{};
+    std::array<float,Livestock::capacity> animalSteps{};
     if (benchmark || world.outdoors()) {
         for (int i = 0; i < 32; ++i) player.inventory.hotbar.add(Material::slate);
         for (int i = 0; i < 24; ++i) player.inventory.hotbar.add(Material::timber);
@@ -2069,10 +2217,10 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         player.feet=arrival;
         realmRespawn=next==Dimension::overworld?spawn:arrival;
         player.verticalSpeed=0;player.airborne=false;player.flying=false;player.knockback={};
-        player.mining.reset();player.bowCharge=0;player.arrows.clear();player.litTnt.clear();
+        player.sleeping=false;player.mining.reset();player.bowCharge=0;player.arrows.clear();player.litTnt.clear();
         player.combat=Combat(dimension==Dimension::sorrow?Hostile::wraith:Hostile::brine);
         player.skeleton=Combat(Hostile::skeleton);player.griefer=Combat(Hostile::griefer);
-        player.livestock=Livestock{};
+        player.livestock=std::move(stored.livestock);
         player.station=std::move(stored.station);
         player.stations=std::move(stored.stations);
         player.drops=std::move(stored.drops);
@@ -2118,9 +2266,10 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         updateMiningProgress(world,player,notice);
         if (gameAudio) gameAudio->pause(input.pause!=PausePage::closed);
         renderer.setLighting(world, input.graphics.lighting);
-        if (input.dayTest && input.pause == PausePage::closed) input.daySeconds += std::min(elapsed, .1f);
-        const float daylight = dimension==Dimension::overworld && input.dayTest
-            ? std::clamp(std::cos(input.daySeconds * (.0314159f)) * 1.45f + .12f, 0.f, 1.f) : 0.f;
+        if(input.dayTest && input.pause==PausePage::closed && dimension==Dimension::overworld)
+            input.daySeconds=std::fmod(input.daySeconds+std::clamp(double(elapsed),0.,1.),dayDuration+nightDuration);
+        const float daylight=dimension==Dimension::overworld && input.dayTest
+            ? daylightAt(input.daySeconds) : 0.f;
         if (!benchmark || frame >= 60) {
             frameMs += (elapsed * 1000.f - frameMs) * .07f;
             if (frameMs > 0) fps = 1000.f / frameMs;
@@ -2137,6 +2286,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             if (input.captured && !input.inventoryOpen) {
                 POINT cursor{};
                 GetCursorPos(&cursor);
+                if(cursor.x!=input.center.x || cursor.y!=input.center.y) input.controllerGlyphs=false;
                 player.yaw = std::remainder(player.yaw - (cursor.x - input.center.x) * .12f, 360.f);
                 player.pitch = std::clamp(player.pitch - (cursor.y - input.center.y) * .12f, -89.f, 89.f);
                 SetCursorPos(input.center.x, input.center.y);
@@ -2216,7 +2366,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             const auto held=player.inventory.hotbar.selectedStack().item;
             if (!input.inventoryOpen && input.place) {
                 if(input.forcePlace) edit(world,renderer,player,false,notice);
-                else if (interact(world,renderer,player,window.handle)) player.bowCharge=0;
+                else if (interact(world,renderer,player,window.handle,dimension)) player.bowCharge=0;
                 else if(held==Item::bow) player.bowCharge=.001f;
                 else edit(world,renderer,player,false,notice);
             }
@@ -2569,6 +2719,10 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         if(dimension==Dimension::overworld) effects.fish=oceanFish(world,player.feet,std::chrono::duration<float>(now-started).count());
         effects.underwater=world.waterAt(player.eye());
         effects.creative=player.creative;
+        effects.controllerGlyphs=input.controllerGlyphs || (benchmark && (frame==818 || inventoryCapture || graphicsCapture));
+        effects.recipeSelection=inventoryCapture?0:input.recipeBrowser && input.controllerGlyphs?input.recipeIndex:-1;
+        effects.recipeFeedback=input.recipeFeedback;
+        effects.recipeGrid=player.station.side();
         effects.enemyDeath=player.combat.deathAge;
         if(dimension==Dimension::sorrow && player.combat.enemy) {
             effects.hostiles[2]=HostileVisual{*player.combat.enemy,Hostile::wraith,player.combat.deathAge,
@@ -2617,6 +2771,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                       player.drops, std::fmod(std::chrono::duration<float>(now - started).count(), 72.f), input.inventoryOpen, cursor.x, cursor.y, input.graphics, input.pause, (dayCapture || systemsCapture || effectsCapture || underwaterCapture || deathCapture) ? 1.f : daylight, input.dayTest, side, player.swing / .26f, dimension==Dimension::sorrow?std::nullopt:player.combat.enemy, player.combat.hitFlash > 0, input.dead,
                       player.livestock.animals, player.bowCharge,player.sleeping,effects);
 
+        if(benchmark && frame==818) captureFailed|=!saveFrame(output/"controller-glyphs.png",width,height);
         if(systemsCapture) {
             captureFailed |= !saveFrame(output/"world-systems.png",width,height);
             for(auto& animal:player.livestock.animals) animal.feet.reset();
