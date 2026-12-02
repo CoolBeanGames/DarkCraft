@@ -122,3 +122,7 @@ Door variants append stable material IDs for the second axis. Placement uses nea
 F1 Append to previous stores a second self-contained capture under the latest report with a description at attachments/<capture-id>/. The attachment retains its frame metadata and both screenshot versions when annotated, with an appended_to reference. Successive attachments resolve to the same original note until a newer described report is saved.
 
 Left drag on an already held stack commits equal shares to compatible slots on release. Remainders stay on the cursor. Creative search has a Clear button. F1 reports prefer the annotated image as their primary screenshot and retain an explicit original_screenshot reference.
+
+## Granular cave stability
+
+Chunk activation resumes straight gravity. Ordinary edits can also wake diagonal slides when both the side cell and landing cell are empty. Settling grains wake vertical dependents and continue their own fall without starting diagonal slides in neighboring deposits. A supported vertical stack reserves destinations from the bottom up and moves at most one voxel per 150 ms tick within the existing move budget.

@@ -107,9 +107,22 @@ int main() try {
     placement.set({20,4,8},Material::stone);
     placement.set({20,4,10},Material::stone);
     placement.set(diagonal,Material::air);
+    const Cell corner{21,5,9};
+    placement.set(corner,Material::stone);
     placement.set(grain,Material::sand);
     placement.simulateBlocks(.15,player);
+    if(placement.get(grain)!=Material::sand || placement.get(diagonal)!=Material::air) return 54;
+    placement.set(corner,Material::air);
+    placement.simulateBlocks(.15,player);
     if(placement.get(grain)!=Material::air || placement.get(diagonal)!=Material::sand) return 23;
+
+    const Cell lowerGrain{24,6,9}, upperGrain{24,7,9}, landing{24,5,9};
+    placement.set(landing,Material::air);
+    placement.set(lowerGrain,Material::gravel);
+    placement.set(upperGrain,Material::gravel);
+    placement.simulateBlocks(.15,player);
+    if(placement.get(landing)!=Material::gravel || placement.get(lowerGrain)!=Material::gravel ||
+       placement.get(upperGrain)!=Material::air) return 55;
 
     World mesh;
     const Cell tall{20,4,9},low{21,4,9};

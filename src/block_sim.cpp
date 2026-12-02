@@ -20,7 +20,9 @@ std::optional<Cell> gravityTarget(const World& world,Cell source) {
     for(std::size_t i=0;i<lateral.size();++i) {
         const auto d=lateral[(start+i)%lateral.size()];
         const Cell diagonal{down.x+d.x,down.y,down.z+d.z};
-        if(emptyForGravity(world,diagonal)) return diagonal;
+        const Cell side{source.x+d.x,source.y,source.z+d.z};
+        // A diagonal fall needs a clear side as well as a clear landing cell.
+        if(emptyForGravity(world,side) && emptyForGravity(world,diagonal)) return diagonal;
     }
     return std::nullopt;
 }
@@ -65,9 +67,11 @@ void World::scheduleEdit(Cell cell) {
     if(falls(get(cell))) gravity_.add(cell);
     if(get(cell)==Material::air) {
         if(falls(get(upper))) gravity_.add(upper);
-        for(const auto offset:lateral) {
+        if(!movingGranules_) for(const auto offset:lateral) {
             const Cell diagonal{upper.x+offset.x,upper.y,upper.z+offset.z};
             if(falls(get(diagonal))) gravity_.add(diagonal);
+            const Cell neighbor{cell.x+offset.x,cell.y,cell.z+offset.z};
+            if(falls(get(neighbor))) gravity_.add(neighbor);
         }
     }
 
@@ -107,12 +111,9 @@ void World::scheduleColumn(ChunkKey key) {
                     if(boundary) scheduleEnvironment(cell,material);
                 } else if(liquid(material)||material==Material::fire||material==Material::burningCoal)
                     scheduleEnvironment(cell,material);
-                if(falls(material) && gravityTarget(*this,cell)) gravity_.add(cell);
-                if((x==0 || x==chunkSize-1 || z==0 || z==chunkSize-1) && material==Material::air)
-                    for(const auto d:lateral) {
-                        const Cell neighbor{cell.x+d.x,cell.y+1,cell.z+d.z};
-                        if(falls(get(neighbor))) gravity_.add(neighbor);
-                    }
+                // Loading cave walls may expose old gravel veins. Resume vertical
+                // falls on load; diagonal slides are awakened by local edits.
+                if(falls(material) && emptyForGravity(*this,below(cell))) gravity_.add(cell);
                 if (material == Material::soil && canGrassSpread(cell)) grass_.add(cell);
                 if (material == Material::grass &&
                     (x == 0 || z == 0 || x == chunkSize - 1 || z == chunkSize - 1))
@@ -132,26 +133,39 @@ bool World::simulateBlocks(double elapsed, Vec3 feet) {
         // Reserve destinations before editing so each grain moves at most one cell.
         struct Move { Cell from,to; Material material; BlockState state; };
         std::vector<Move> moves;
-        std::unordered_set<Cell,CellHash> destinations;
+        std::unordered_set<Cell,CellHash> destinations,moving;
         const auto count=std::min<std::size_t>(384,gravity_.pending.size());
         for(std::size_t i=0;i<count;++i) {
             const auto from=gravity_.pop();
             const auto material=get(from);
-            if(!falls(material)) continue;
+            if(!falls(material) || moving.contains(from)) continue;
             const auto to=gravityTarget(*this,from);
             if(!to) continue;
             if(touchesPlayer(*to,feet) || !destinations.insert(*to).second) {
                 gravity_.add(from);
                 continue;
             }
+            if(moves.size()>=384) {gravity_.add(from);continue;}
             moves.push_back({from,*to,material,state(from)});
+            moving.insert(from);
+            // Move the supported stack with its bottom grain. Otherwise a tall
+            // fall repeatedly opens one-cell holes as grains take turns moving.
+            for(Cell support=from, next=above(from);moves.size()<384;support=next,next=above(next)) {
+                const auto stacked=get(next);
+                if(!falls(stacked) || moving.contains(next) || touchesPlayer(support,feet) ||
+                   !destinations.insert(support).second) break;
+                moves.push_back({next,support,stacked,state(next)});
+                moving.insert(next);
+            }
         }
+        movingGranules_=true;
         for(const auto& move:moves) {
             set(move.from,Material::air);
             set(move.to,move.material);
             writeState(move.to,move.state);
             changed=true;
         }
+        movingGranules_=false;
         changed|=simulateFluid();
         changed|=simulateHydration();
     }

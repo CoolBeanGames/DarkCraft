@@ -115,6 +115,7 @@ private:
     void scheduleEnvironment(Cell cell,Material previous);
     std::optional<ChunkKey> lastSimulationCenter_;
     int lastSimulationSize_ = 0;
+    bool movingGranules_ = false;
     double blockTime_ = 0, grassTime_ = 0;
     bool canGrassSpread(Cell cell) const;
     void scheduleEdit(Cell cell);
