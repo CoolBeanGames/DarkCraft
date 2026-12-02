@@ -1,7 +1,9 @@
 # Current handoff
 
-The [Lighting Experiment GitHub prerelease](https://github.com/CoolBeanGames/DarkCraft/releases/tag/lighting-experiment-v0.1) ships three portable Windows x64 ZIPs from `d8cb57e`. They have voxel ambient occlusion plus zero, one, or two baked diffuse reflections. Use the included Lighting Lab launcher for the same editable room and Run Benchmark for the 1080p results. DarkCraft.exe starts the usual overworld. The lab is temporary and leaves the overworld save alone.
+Survival source is `847b3e2`. Launch `out/survival/Release/DarkCraft.exe`. Esc opens Pause > Options > Graphics. Lighting grades are Basic, Nice, Pretty and Fancy. Low, Medium and High select 64, 144 and 256 resident columns. F3 starts the temporary endgame day cycle, and F4 toggles diagnostics. Daytime uses broader visibility and suppresses the flashlight.
 
-All four CTests passed for each build. All three extracted executables passed the room and overworld smoke tests. The second reflection is deliberately weak. The reference Acer still needs a comparison run. Local screenshots and the comparison report live under `dev/reports/lighting-comparison/`. Check `dev/bugs/` at session start. No user reports were present at the start of this milestone.
+Tab opens 2 × 2 crafting. A right-click on tables, doors, chests and furnaces takes priority over placement. The 3 × 3 table unlocks structures and wooden and stone tools. Chests store 40 stacks and paired chests show both halves. Furnaces persist their contents and fuel state in player save v3. The v1 and v2 migrations remain supported. Stairs and ladders use a fixed orientation. Basic melee, timed tool-aware mining, hearts, a taller single-block jump and fall damage are live.
 
-The recording backend handoff is on `codex/recording-encoder` at `544a765`. The handoff reports a passing standalone FFmpeg/FFprobe harness and documents the top-down BGRA and PCM submission contracts. F2 integration, renderer readback, game audio, and application performance verification are pending. The lighting packages do not contain the encoder.
+Five CTest suites and the overworld and archive smoke tests passed. The desktop warmed 1080p overworld measured 1.77 ms p99. The Acer, sustained High view performance and longer combat play remain unmeasured. Evidence is in `dev/reports/survival-update/`. Check `dev/bugs/` at session start.
+
+The bass-and-light-wind preview is a standalone local asset under `dev/audio/`. The prior lighting prerelease and the separate F2 encoder branch remain available. F2 integration is pending.
