@@ -4,11 +4,15 @@
 #include "drops.hpp"
 #include "options.hpp"
 #include "livestock.hpp"
+#include "combat.hpp"
 
 #include <filesystem>
 
 namespace darkcraft {
+struct HostileVisual { Vec3 position; Hostile kind; float death; bool flash; };
 struct WorldEffects {
+    std::array<std::optional<HostileVisual>,2> hostiles;
+    std::vector<std::pair<Vec3,Vec3>> arrows;
     bool underwater=false,creative=false;
     float enemyDeath=0;
     std::optional<Cell> crack;
@@ -28,8 +32,8 @@ public:
               const char* overlay, const char* status, bool detailed, bool flashlight, const Inventory& inventory, float health,
               const DropField& drops, float seconds, bool menuOpen, int mouseX, int mouseY, const GraphicsOptions& graphics,
               PausePage pause, float daylight, bool testDay, const SidePanel& side, float swing, std::optional<Vec3> enemy, bool hitFlash, bool dead,
-              const std::array<Animal,2>& livestock, float aim,
-              std::optional<std::pair<Vec3,Vec3>> arrow, bool sleeping, const WorldEffects& effects={}) const;
+              const std::array<Animal,3>& livestock, float aim,
+              bool sleeping, const WorldEffects& effects={}) const;
 private:
     struct Mesh {
         unsigned terrain = 0, lit = 0, transparent = 0;

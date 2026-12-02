@@ -155,7 +155,7 @@ constexpr bool plant(Material m) { return m==Material::wildGrass || m==Material:
 constexpr bool solid(Material m) {
     return m != Material::air && !openDoor(m) && m!=Material::ladder && !torch(m) && !plant(m) && !liquid(m) && m!=Material::fire;
 }
-constexpr bool blocksLight(Material m) { return solid(m) && m!=Material::glass && m!=Material::pane && !bedPart(m); }
+constexpr bool blocksLight(Material m) { return solid(m) && m!=Material::glass && m!=Material::pane && m!=Material::hopper && !bedPart(m); }
 constexpr bool shaped(Material m) { return torch(m) || plant(m) || liquid(m) || m==Material::fire || m==Material::pane ||
     m==Material::fence || bedPart(m) || m==Material::hopper; }
 

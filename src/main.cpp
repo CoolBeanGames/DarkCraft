@@ -66,11 +66,17 @@ struct MiningProgress {
     float damage=0;
 };
 
+struct Projectile {
+    Vec3 position, velocity, direction;
+    float life=0;
+    bool hostile=false,embedded=false;
+};
 struct Player {
     Vec3 feet{20.5f, 1.f, 7.5f};
     float yaw = 0, pitch = 0, verticalSpeed = 0;
     float health = 100;
     Inventory inventory;
+    std::unordered_map<Item,std::uint64_t> overflow;
     std::optional<MiningProgress> mining;
     DropField drops;
     StationBook stations;
@@ -79,12 +85,13 @@ struct Player {
     double fallPeak = 0;
     bool airborne = false;
     Combat combat;
+    Combat skeleton{Hostile::skeleton},griefer{Hostile::griefer};
+    std::vector<Projectile> arrows;
     Livestock livestock;
     std::uint32_t lootRoll=347195u;
     bool sleeping=false;
     float bowCharge=0, swingCooldown=0;
-    Vec3 arrowStart{}, arrowEnd{};
-    float arrowTrail=0;
+
     Vec3 knockback{};
     bool flying = false, creative=false, deathSpilled = false;
     std::optional<Vec3> bedSpawn;
@@ -200,9 +207,11 @@ struct Input {
     PausePage pause = PausePage::closed;
     std::optional<POINT> pauseClick;
     GraphicsOptions graphics{DARKCRAFT_BOUNCES + 1, 0};
-    bool rightHeld=false, bowRelease=false;
+    bool rightHeld=false, bowRelease=false, forcePlace=false, digRelease=false;
     bool dayTest = false, dead = false, respawnPressed = false, flyToggle = false, creativeToggle=false;
     int catalogPage=0;
+    std::string catalogQuery;
+    bool searchCatalog=false;
     Clock::time_point lastJumpPress{};
     float daySeconds = 0;
 } input;
@@ -313,7 +322,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         if (input.inventoryOpen) {
             SetCapture(window);
             queueMenuClick(MenuButton::rightDown, lparam);
-        } else { input.place = input.captured; input.rightHeld=input.captured; }
+        } else { input.place = input.captured; input.rightHeld=input.captured; input.forcePlace=(wparam&MK_CONTROL)!=0; }
         return 0;
     case WM_MOUSEMOVE:
         if (input.pause == PausePage::graphics && (wparam & MK_LBUTTON)) {
@@ -342,6 +351,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             queueMenuClick(MenuButton::leftUp, lparam);
             if (GetCapture() == window) ReleaseCapture();
         }
+        input.digRelease=input.captured && input.miningHeld && !input.inventoryOpen;
         input.miningHeld = false;
         input.miningInterrupted = true;
         return 0;
@@ -350,6 +360,14 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         input.selected = (input.selected - input.wheelDelta / WHEEL_DELTA % Hotbar::slots + Hotbar::slots) % Hotbar::slots;
         input.wheelDelta %= WHEEL_DELTA;
         return 0;
+    case WM_CHAR:
+        if(input.inventoryOpen && input.searchCatalog) {
+            if(wparam==8 && !input.catalogQuery.empty()) input.catalogQuery.pop_back();
+            else if(wparam>=32 && wparam<=126 && input.catalogQuery.size()<36) input.catalogQuery+=char(wparam);
+            input.catalogPage=0;
+            return 0;
+        }
+        break;
     case WM_KEYDOWN:
         if (lparam & (1L << 30)) return 0;
         if (input.dead) {
@@ -382,6 +400,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             toggleInventory(window);
             return 0;
         }
+        if(input.inventoryOpen && input.searchCatalog && wparam!=VK_F1 && wparam!=VK_F12) return 0;
         if (wparam == VK_ESCAPE) releaseMouse();
         if (wparam >= '0' && wparam <= '9')
             input.selected = wparam == '0' ? 9 : int(wparam - '1');
@@ -469,6 +488,82 @@ Stack plantLoot(Player& player,Material m,bool decay = false) {
     return roll<10 ? Stack{Material::sapling,1} : roll<20 ? Stack{Item::stick,1} : decay ? Stack{} : Stack{Material::leaves,1};
 }
 
+double length(Vec3 v) {return std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z);}
+void fireArrow(Player& player,Vec3 start,Vec3 direction,float speed,bool hostile) {
+    if(player.arrows.size()>=96) player.arrows.erase(player.arrows.begin());
+    player.arrows.push_back({start,direction*speed,direction,0,hostile,false});
+}
+void tickArrows(World& world,Player& player,float dt) {
+    for(auto& arrow:player.arrows) {
+        arrow.life+=dt;
+        if(arrow.embedded) continue;
+        arrow.velocity.y-=11*dt;
+        const auto delta=arrow.velocity*dt;
+        const auto reach=length(delta);
+        if(reach<.0001) continue;
+        const auto direction=delta*float(1/reach);
+        arrow.direction=direction;
+        const auto blockHit=world.trace(arrow.position,direction,float(reach),false,true);
+        double nearest=blockHit?blockHit->distance:reach+1;
+        Combat* hostile=nullptr;
+        Animal* animal=nullptr;
+        bool hitPlayer=false;
+        const auto test=[&](Vec3 center,double radius) {
+            const auto v=center+arrow.position*-1.f;
+            const auto p=v.x*direction.x+v.y*direction.y+v.z*direction.z;
+            const auto offset=v.x*v.x+v.y*v.y+v.z*v.z-p*p;
+            if(offset>radius*radius) return false;
+            const auto root=std::sqrt(std::max(0.,radius*radius-offset));
+            if(p+root<0) return false;
+            const auto distance=std::max(0.,p-root);
+            if(distance>reach || distance>=nearest) return false;
+            nearest=distance;
+            return true;
+        };
+        if(arrow.hostile) {
+            if(!player.creative) for(double h:{.45,1.0,1.47})
+                hitPlayer |= test(player.feet+Vec3{0,h,0},.35);
+        } else {
+            for(auto* actor:{&player.combat,&player.skeleton,&player.griefer})
+                if(actor->enemy && actor->deathAge==0)
+                    for(double h:{.45,1.,1.4})
+                        if(test(*actor->enemy+Vec3{0,h,0},.37)) hostile=actor;
+            for(auto& candidate:player.livestock.animals)
+                if(candidate.feet && test(*candidate.feet+Vec3{0,.57,0},.50)) {
+                    hostile=nullptr;animal=&candidate;
+                }
+        }
+        if(hitPlayer || hostile || animal) {
+            if(hitPlayer) player.health=std::max(0.f,player.health-12);
+            if(hostile) hostile->hurt(7,direction);
+            if(animal) {animal->health-=7;animal->hit=.22f;}
+            arrow.life=100;
+        } else if(blockHit) {
+            arrow.position=arrow.position+direction*float(std::max(0.,blockHit->distance-.015));
+            arrow.embedded=true;
+            arrow.life=0;
+            const auto material=world.get(blockHit->block);
+            const float hp=world.state(blockHit->block).health;
+            if(material!=Material::air && hp>1.f) world.damage(blockHit->block,std::min(1.35f,hp-1.f));
+        } else arrow.position=arrow.position+delta;
+    }
+    std::erase_if(player.arrows,[](const Projectile& arrow){return arrow.life>(arrow.embedded?60.f:5.f);});
+}
+void blast(World& world,Player& player,Vec3 p) {
+    const auto center=p+Vec3{0,.8,0};
+    if(!player.creative) player.health=std::max(0.f,player.health-32);
+    for(int dy=-2;dy<=2;++dy) for(int dz=-2;dz<=2;++dz) for(int dx=-2;dx<=2;++dx) {
+        const Cell cell{int(std::floor(p.x))+dx,int(std::floor(p.y))+dy,int(std::floor(p.z))+dz};
+        const auto material=world.get(cell);
+        if(!solid(material) || bedPart(material) || isDoor(material) || player.stations.contains(cell)) continue;
+        const auto delta=Vec3{cell.x+.5,cell.y+.5,cell.z+.5}+center*-1.f;
+        const auto distance=length(delta);
+        if(distance>2.5 || distance<.01) continue;
+        const auto hit=world.trace(center,delta*float(1/distance),float(distance),true);
+        if(!hit || hit->block==cell) world.damage(cell,11.f*float(1-distance/3.));
+    }
+}
+
 bool consumeArrow(Inventory& inv) {
     for(int i=0;i<Inventory::equipmentStart;++i) {
         auto slot=inv.at(i);
@@ -502,6 +597,7 @@ bool interact(World& world, SceneRenderer& renderer, Player& player, HWND window
         return true;
     }
     if (held==Item::waterBucket || held==Item::lavaBucket) {
+        if(held==Item::waterBucket && water(kind) && hit->adjacent.y>cell.y) return true;
         if (world.get(hit->adjacent)==Material::air &&
             world.set(hit->adjacent,held==Item::waterBucket ? Material::waterSource : Material::lavaSource)) {
             if(!player.creative) player.inventory.hotbar.restore(selected,{Item::bucket,1});
@@ -581,7 +677,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
     if (dig) {
         const auto target = world.get(hit->block);
         if (liquid(target) || target==Material::fire) {player.mining.reset(); return;}
-        const float rate = .75f * miningRate(target, held.item) * (world.waterAt(player.eye()) ? .5f : 1.f);
+        const float rate = (player.creative || target==Material::wildGrass ? 10000.f : .75f * miningRate(target, held.item)) * (world.waterAt(player.eye()) ? .5f : 1.f);
         if (rate <= 0) { player.mining.reset(); notice = target==Material::coalOre || target==Material::copperOre || target==Material::ironOre ?
             "Requires a stone pick" : "Requires an iron pick"; return; }
         const auto station = player.stations.find(hit->block);
@@ -600,7 +696,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
             player.mining=MiningProgress{hit->block,target,held.item};
         play(hitSound(target));
         player.mining->damage+=rate*seconds;
-        const float required=block(target).maxHealth;
+        const float required=world.state(hit->block).health;
         const auto mate=world.bedMate(hit->block);
         if (player.mining->damage>=required && world.set(hit->block,Material::air)) {
             player.mining.reset();
@@ -644,6 +740,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
     const bool plug = sourceFluid(world.get(hit->block)) &&
                       (material == Material::soil || material == Material::stone || material == Material::cobblestone);
     const auto cell = plug ? hit->block : hit->adjacent;
+    if(water(material) && water(world.get(hit->block)) && cell.y>hit->block.y) return;
     const auto previous = world.get(cell);
     if (torch(material) && hit->block.y==cell.y && solid(world.get(hit->block))) {
         const int direction=cell.x>hit->block.x?0:cell.x<hit->block.x?1:cell.z>hit->block.z?2:3;
@@ -673,7 +770,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
     }
     if (material==Material::hopper) {
         auto& direction=stationAt(player.stations,cell,material).direction;
-        direction=hit->block.y==cell.y ? Cell{hit->block.x-cell.x,0,hit->block.z-cell.z}:Cell{0,-1,0};
+        direction={hit->block.x-cell.x,hit->block.y-cell.y,hit->block.z-cell.z};
     }
     if(!player.creative) player.inventory.hotbar.consume();
     notice.clear();
@@ -723,14 +820,19 @@ void saveGraphics() {
     std::filesystem::rename(folder / "graphics.tmp", folder / "graphics.txt");
 }
 
-Stack readStack(std::istream& in, int version) {
+Stack readStack(std::istream& in, int version,std::unordered_map<Item,std::uint64_t>* overflow=nullptr) {
     unsigned id = 0;
     std::uint64_t count = 0;
     if (!(in >> id >> count) || count > std::numeric_limits<unsigned>::max())
         throw std::runtime_error("Invalid item record.");
     unsigned wear=0;
     if (version>=4 && !(in >> wear)) throw std::runtime_error("Invalid tool wear.");
-    const Stack stack{Item(id), unsigned(count), wear};
+    Stack stack{Item(id),unsigned(count),wear};
+    const auto limit=stackLimit(stack.item);
+    if(version<5 && overflow && stack.count>limit && limit>1 && validItem(stack.item)) {
+        (*overflow)[stack.item]+=stack.count-limit;
+        stack.count=limit;
+    }
     if (!validStack(stack)) throw std::runtime_error("Invalid item stack.");
     return stack;
 }
@@ -743,7 +845,7 @@ void loadPlayer(const std::filesystem::path& root, Player& player) {
     int version = 0, selected = 0, flashlight = 0;
     Player saved;
     if (!(in >> version >> saved.feet.x >> saved.feet.y >> saved.feet.z >>
-          saved.yaw >> saved.pitch >> saved.health >> selected >> flashlight) || (version < 1 || version > 4) ||
+          saved.yaw >> saved.pitch >> saved.health >> selected >> flashlight) || (version < 1 || version > 5) ||
         !std::isfinite(saved.feet.x) || !std::isfinite(saved.feet.y) || !std::isfinite(saved.feet.z) ||
         !std::isfinite(saved.yaw) || !std::isfinite(saved.pitch) || !std::isfinite(saved.health) ||
         std::abs(saved.feet.x) >= Overworld::horizontalLimit || std::abs(saved.feet.z) >= Overworld::horizontalLimit ||
@@ -753,14 +855,14 @@ void loadPlayer(const std::filesystem::path& root, Player& player) {
         throw std::runtime_error("Invalid player save.");
     const int slots = version == 1 ? Hotbar::slots : Inventory::slots;
     for (int i = 0; i < slots; ++i) {
-        if (!saved.inventory.restore(i, readStack(in, version))) throw std::runtime_error("Invalid equipment slot.");
+        if (!saved.inventory.restore(i, readStack(in, version,&saved.overflow))) throw std::runtime_error("Invalid equipment slot.");
     }
     if (version >= 2) {
-        saved.inventory.carried = readStack(in, version);
+        saved.inventory.carried = readStack(in, version,&saved.overflow);
         std::size_t count = 0;
         if (!(in >> count) || count > DropField::limit) throw std::runtime_error("Invalid pickup count.");
         for (std::size_t i = 0; i < count; ++i) {
-            const auto stack = readStack(in, version);
+            const auto stack = readStack(in, version,&saved.overflow);
             Vec3 position{};
             int armed = 0;
             if (!(in >> position.x >> position.y >> position.z >> armed) ||
@@ -772,8 +874,8 @@ void loadPlayer(const std::filesystem::path& root, Player& player) {
         }
     }
     if (version >= 3) {
-        for (auto& stack : saved.station.personal) stack = readStack(in, version);
-        for (auto& stack : saved.station.table) stack = readStack(in, version);
+        for (auto& stack : saved.station.personal) stack = readStack(in, version,&saved.overflow);
+        for (auto& stack : saved.station.table) stack = readStack(in, version,&saved.overflow);
         unsigned count = 0;
         if (!(in >> count) || count > 100000) throw std::runtime_error("Invalid station count.");
         for (unsigned i = 0; i < count; ++i) {
@@ -786,18 +888,18 @@ void loadPlayer(const std::filesystem::path& root, Player& player) {
             auto& entry = saved.stations.at(cell);
             if (entry.kind==Material::hopper) {
                 auto& d=entry.direction;
-                if (!(in>>d.x>>d.y>>d.z) || std::abs(d.x)+std::abs(d.y)+std::abs(d.z)>1 || d.y>0)
+                if (!(in>>d.x>>d.y>>d.z) || std::abs(d.x)+std::abs(d.y)+std::abs(d.z)>1 )
                     throw std::runtime_error("Invalid hopper direction.");
             }
             if (entry.kind != Material::furnace) {
-                for (auto& stack : entry.chest) stack = readStack(in, version);
+                for (auto& stack : entry.chest) stack = readStack(in, version,&saved.overflow);
             } else {
                 if (!(in >> entry.furnace.progress >> entry.furnace.burn) ||
                     !std::isfinite(entry.furnace.progress) || !std::isfinite(entry.furnace.burn) ||
                     entry.furnace.progress < 0 || entry.furnace.progress >= 4 ||
                     entry.furnace.burn < 0 || entry.furnace.burn > 32)
                     throw std::runtime_error("Invalid furnace time.");
-                for (auto& stack : entry.furnace.slots) stack = readStack(in, version);
+                for (auto& stack : entry.furnace.slots) stack = readStack(in, version,&saved.overflow);
             }
         }
     }
@@ -812,6 +914,17 @@ void loadPlayer(const std::filesystem::path& root, Player& player) {
             saved.bedSpawn=bed;
         }
     }
+    if(version>=5) {
+        unsigned types=0;
+        if(!(in>>types) || types>255) throw std::runtime_error("Invalid recovered inventory.");
+        for(unsigned i=0;i<types;++i) {
+            unsigned id=0;
+            std::uint64_t amount=0;
+            if(!(in>>id>>amount) || id>255 || !validItem(Item(id)) || !amount ||
+                !saved.overflow.emplace(Item(id),amount).second)
+                throw std::runtime_error("Invalid recovered stack.");
+        }
+    }
     saved.inventory.hotbar.select(selected);
     player = std::move(saved);
     input.selected = selected;
@@ -823,7 +936,7 @@ void savePlayer(const std::filesystem::path& root, const Player& player) {
     std::ofstream out(temporary);
     out.imbue(std::locale::classic());
     out.precision(17);
-    out << 4 << ' ' << player.feet.x << ' ' << player.feet.y << ' ' << player.feet.z << ' '
+    out << 5 << ' ' << player.feet.x << ' ' << player.feet.y << ' ' << player.feet.z << ' '
         << player.yaw << ' ' << player.pitch << ' ' << player.health << ' ' << player.inventory.hotbar.selected()
         << ' ' << int(input.flashlight) << '\n';
     auto writeStack = [&](Stack stack) { out << unsigned(stack.item) << ' ' << stack.count << ' ' << stack.wear << '\n'; };
@@ -855,6 +968,8 @@ void savePlayer(const std::filesystem::path& root, const Player& player) {
     out << int(player.bedSpawn.has_value());
     if (player.bedSpawn) out << ' ' << player.bedSpawn->x << ' ' << player.bedSpawn->y << ' ' << player.bedSpawn->z;
     out << '\n';
+    out << player.overflow.size() << '\n';
+    for(const auto& [item,amount]:player.overflow) out << unsigned(item) << ' ' << amount << '\n';
     out.close();
     if (!out) throw std::runtime_error("Could not write the player save.");
     std::filesystem::rename(temporary, root / "player.txt");
@@ -896,11 +1011,11 @@ void verifyPlayerCheckpoint(const std::filesystem::path& root) {
         throw std::runtime_error("Player checkpoint did not round-trip through disk.");
 
     std::ofstream legacy(root / "player.txt");
-    legacy << "1 .5 8 .5 0 0 100 0 1\n1 7\n";
+    legacy << "1 .5 8 .5 0 0 100 0 1\n1 151\n";
     for (int i = 1; i < Hotbar::slots; ++i) legacy << "0 0\n";
     legacy.close();
     loadPlayer(root, restored);
-    if (restored.inventory.at(0) != Stack{Material::slate, 7} ||
+    if (restored.inventory.at(0) != Stack{Material::slate,64} || restored.overflow.at(Item(Material::slate))!=87 ||
         restored.inventory.at(Hotbar::slots).count || !restored.drops.entries().empty())
         throw std::runtime_error("Legacy hotbar checkpoint failed to load.");
 }
@@ -968,6 +1083,7 @@ void applyCreativeToggle(HWND window,Player& player,std::string& notice) {
         input.flyToggle=false;
         input.lastJumpPress={};
         input.catalogPage=0;
+        input.catalogQuery.clear();
         player.setCreative(!player.creative);
         notice=player.creative?"Creative mode":"Survival mode";
     }
@@ -975,7 +1091,8 @@ void applyCreativeToggle(HWND window,Player& player,std::string& notice) {
 
 void applyMenuInput(InventoryMenu& menu, const InventoryLayout& layout, Player& player, std::string& notice) {
     StationInventory adapter(player.inventory, player.station, player.stations,player.creative);
-    CreativeInventory catalog(player.inventory,input.catalogPage);
+    const auto matches=player.creative?creativeMatches(input.catalogQuery):std::vector<Item>{};
+    CreativeInventory catalog(player.inventory,input.catalogPage,matches);
     const bool browse=player.creative && player.station.kind==Material::air;
     for(const auto& click:input.menuClicks) {
         if(browse) {
@@ -983,7 +1100,7 @@ void applyMenuInput(InventoryMenu& menu, const InventoryLayout& layout, Player& 
                             layout.previousPage.hit(click.x,click.y)?-1:0;
             if(delta) {
                 if(click.button==MenuButton::leftDown) {
-                    input.catalogPage=std::clamp(input.catalogPage+delta,0,creativePageCount()-1);
+                    input.catalogPage=std::clamp(input.catalogPage+delta,0,creativePageCount(matches)-1);
                     catalog.page=input.catalogPage;
                     menu.cancelGesture();
                 }
@@ -1068,6 +1185,49 @@ bool spillPlayer(Player& player) {
 }
 
 void verifyCreativeInterface(HWND window,World& world,SceneRenderer& renderer) {
+    {
+        Player archer;
+        const Cell target{0,51,4};
+        const auto before=world.get(target);
+        world.set(target,Material::stone);
+        fireArrow(archer,{.5,51.78,.5},{0,0,1},20,false);
+        for(int n=0;n<60;++n) tickArrows(world,archer,step);
+        if(archer.arrows.size()!=1 || !archer.arrows.front().embedded ||
+           world.state(target).health>=block(Material::stone).maxHealth ||
+           archer.arrows.front().position.y>=51.78)
+            throw std::runtime_error("An arrow did not arc, embed and damage its target.");
+        world.set(target,Material::air);
+        world.set(target,before);
+    }
+    {
+        constexpr Cell lower{0,50,2},upper{0,51,2};
+        const auto oldLower=world.get(lower),oldUpper=world.get(upper);
+        world.set(lower,Material::stone);
+        world.set(upper,Material::stone);
+        Combat griefer(Hostile::griefer);
+        griefer.enemy=Vec3{.5,50,1.5};
+        float health=100;
+        griefer.tick(world,{.5,50,3.5},false,step,health);
+        if(griefer.exploded) throw std::runtime_error("Griefer exploded through full cover.");
+        world.set(lower,Material::air);
+        world.set(upper,Material::air);
+        griefer.enemy=Vec3{.5,50,1.5};
+        griefer.tick(world,{.5,50,3.5},false,step,health);
+        if(!griefer.exploded) throw std::runtime_error("Griefer did not start its visible attack.");
+        Combat skeleton(Hostile::skeleton);
+        skeleton.enemy=Vec3{.5,50,1.5};
+        skeleton.tick(world,{.5,50,5.5},false,step,health);
+        if(!skeleton.fired) throw std::runtime_error("Skeleton did not fire at an exposed target.");
+        const Cell roof{0,53,1};
+        const auto oldRoof=world.get(roof);
+        world.set(roof,Material::stone);
+        if(directSun(world,{.5,50,1.5})) throw std::runtime_error("Roof failed to shade a mob.");
+        world.set(roof,Material::air);
+        if(!directSun(world,{.5,50,1.5})) throw std::runtime_error("Open sky failed to illuminate a mob.");
+        world.set(roof,oldRoof);
+        world.set(lower,oldLower);
+        world.set(upper,oldUpper);
+    }
     const auto savedInput=input;
     Player player;
     player.feet={.5,50,.5};
@@ -1427,7 +1587,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
     float hopperTick=0;
     float stationTick = 0, footstep = 0, mobSound = 0, sheepSound=3, damageSound = 0;
     float monsterStep=0;
-    std::array<float,2> animalSteps{};
+    std::array<float,3> animalSteps{};
     if (benchmark || world.outdoors()) {
         for (int i = 0; i < 32; ++i) player.inventory.hotbar.add(Material::slate);
         for (int i = 0; i < 24; ++i) player.inventory.hotbar.add(Material::timber);
@@ -1525,6 +1685,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                             input.captured && !input.inventoryOpen && pressed(VK_SHIFT), input.graphics.autoJump,
                             input.captured && !input.inventoryOpen && pressed(VK_CONTROL));
                 player.drops.tick(world, player.feet, player.inventory, step);
+                tickArrows(world,player,step);
                 accumulator -= step;
             }
             if (player.drops.entries().size()<priorDrops) play(Sound::pickup);
@@ -1534,12 +1695,25 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                 play(footstepSound(world,player.feet));
                 footstep=pressed(VK_SHIFT) ? .29f : .44f;
             }
+            if(!player.overflow.empty()) {
+                auto pending=player.overflow.begin();
+                auto stack=Stack{pending->first,unsigned(std::min<std::uint64_t>(pending->second,stackLimit(pending->first)))};
+                const auto start=stack.count;
+                player.inventory.collect(stack);
+                pending->second-=start-stack.count;
+                if(!pending->second) player.overflow.erase(pending);
+            }
             player.inventory.hotbar.select(input.selected);
             miningCooldown = std::max(0.f, miningCooldown - elapsed);
-            if (!input.inventoryOpen && (input.dig || (input.miningHeld && miningCooldown == 0))) {
+            if (!input.inventoryOpen && (player.creative ? std::exchange(input.digRelease,false) : (input.dig || (input.miningHeld && miningCooldown == 0)))) {
                 if (input.dig || player.swing<.11f) play(Sound::swing);
-                if (!player.combat.attack(world, player.eye(), player.direction(),
-                                          player.inventory.hotbar.selectedStack().item)) {
+                const auto tool=player.inventory.hotbar.selectedStack().item;
+                const auto aim=player.direction();
+                const auto eye=player.eye();
+                const bool extra=player.skeleton.attack(world,eye,aim,tool) ||
+                                 player.griefer.attack(world,eye,aim,tool);
+                if(extra) {play(Sound::mobHurt);player.wearTool();}
+                else if (!player.combat.attack(world,eye,aim,tool)) {
                     if (player.swingCooldown>0 ||
                         !player.livestock.attack(world,player.eye(),player.direction(),3.25f,
                             attackDamage(player.inventory.hotbar.selectedStack().item),player.drops))
@@ -1559,7 +1733,8 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             }
             const auto held=player.inventory.hotbar.selectedStack().item;
             if (!input.inventoryOpen && input.place) {
-                if (interact(world,renderer,player,window.handle)) player.bowCharge=0;
+                if(input.forcePlace) edit(world,renderer,player,false,notice);
+                else if (interact(world,renderer,player,window.handle)) player.bowCharge=0;
                 else if(held==Item::bow) player.bowCharge=.001f;
                 else edit(world,renderer,player,false,notice);
             }
@@ -1567,21 +1742,13 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                 player.bowCharge=std::min(1.f,player.bowCharge+elapsed);
             if (std::exchange(input.bowRelease,false) || held!=Item::bow) {
                 if(held==Item::bow && player.bowCharge>=.16f && (player.creative || consumeArrow(player.inventory))) {
-                    const float reach=8+16*player.bowCharge;
                     const auto aim=player.direction();
-                    player.arrowStart=player.eye();
-                    player.arrowEnd=player.arrowStart+aim*reach;
-                    if (const auto hit=world.trace(player.arrowStart,aim,reach,true))
-                        player.arrowEnd={hit->block.x+.5,hit->block.y+.5,hit->block.z+.5};
-                    player.arrowTrail=.14f;
-                    if(player.combat.attack(world,player.eye(),aim,held,true) ||
-                       player.livestock.attack(world,player.eye(),aim,reach,4+4*player.bowCharge,player.drops))
-                        play(Sound::mobHurt);
+                    fireArrow(player,player.eye()+aim*.35f,aim,12+22*player.bowCharge,false);
                     play(Sound::swing);
                 }
                 player.bowCharge=0;
             }
-            player.arrowTrail=std::max(0.f,player.arrowTrail-elapsed);
+
             const auto beforeAnimals=player.livestock.animals;
             player.livestock.tick(world,player.feet,std::min(elapsed,.1f),player.drops);
             for(std::size_t i=0;i<beforeAnimals.size();++i) {
@@ -1591,7 +1758,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                 if(!animal.feet) continue;
                 const auto at=*animal.feet;
                 if(std::hypot(at.x-player.feet.x,at.z-player.feet.z)>12 || std::abs(at.y-player.feet.y)>6) continue;
-                if(animal.sheep && (sheepSound-=elapsed)<=0) {play(Sound::sheep);sheepSound=7.5f;}
+                if(animal.sheep && !animal.chicken && (sheepSound-=elapsed)<=0) {play(Sound::sheep);sheepSound=7.5f;}
                 if(before && animalSteps[i]<=0 && animal.motion.grounded(world,at) &&
                    std::hypot(at.x-before->x,at.z-before->z)>.002) {
                     play(footstepSound(world,at));
@@ -1605,7 +1772,26 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             player.swingCooldown=std::max(0.f,player.swingCooldown-elapsed);
             const auto priorEnemy=player.combat.enemy;
             const auto priorDeath=player.combat.deathAge;
-            player.combat.tick(world, player.feet, daylight > 0, std::min(elapsed,.1f), player.health,player.creative);
+            for(auto* actor:{&player.combat,&player.skeleton,&player.griefer}) {
+                actor->tick(world,player.feet,daylight>.12f,std::min(elapsed,.1f),player.health,player.creative);
+                if(!actor->enemy) continue;
+                if(actor->fired) {
+                    const auto from=*actor->enemy+Vec3{0,1.15,0};
+                    auto delta=player.feet+Vec3{0,1.15,0}+from*-1.f;
+                    const float distance=float(length(delta));
+                    delta.y+=.016*distance*distance;
+                    const auto aim=delta*float(1/std::max(length(delta),.001));
+                    fireArrow(player,from+aim*.46f,aim,22,true);
+                    play(Sound::swing);
+                }
+                if(actor->exploded) {blast(world,player,*actor->enemy);play(Sound::poof);}
+                if(actor->lootReady && player.drops.hasRoom()) {
+                    const auto item=actor->kind==Hostile::brine?Item::brineStone:
+                        actor->kind==Hostile::skeleton?Item::bone:Item::gunpowder;
+                    player.drops.scatter({item,1},*actor->enemy+Vec3{0,.22,0},0);
+                    actor->lootReady=false;
+                }
+            }
             if(priorDeath>0 && priorDeath<1.f && player.combat.deathAge>=1.f) play(Sound::poof);
             monsterStep-=elapsed;
             if(priorEnemy && player.combat.enemy && player.combat.deathAge==0 && monsterStep<=0) {
@@ -1644,7 +1830,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                 if (hopperTick>=.4f) { tickHoppers(world,player.stations,player.drops); hopperTick=0; }
                 stationTick = 0;
             }
-            input.dig = input.place = false;
+            input.dig = input.place = input.digRelease = false;
             if (world.simulateBlocks(std::min(elapsed, .15f), player.feet) && !world.outdoors()) renderer.rebuild(world);
             for(const auto& [cell,material]:world.takePlantDrops())
                 if(const auto loot=plantLoot(player,material,true);loot.count)
@@ -1673,7 +1859,10 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             player.airborne = player.flying = player.sleeping = false;
             player.verticalSpeed = 0;
             player.knockback = {};
-            player.combat = {};
+            player.combat=Combat();
+            player.skeleton=Combat(Hostile::skeleton);
+            player.griefer=Combat(Hostile::griefer);
+            player.arrows.clear();
             notice = player.deathSpilled ? "Respawned" : "Respawned. Too many loose items to drop inventory.";
             input.dead = false;
             input.selected = 0;
@@ -1767,17 +1956,17 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             SendMessageW(window.handle, WM_RBUTTONUP, 0, to);
         }
         const bool browse=player.creative && player.station.kind==Material::air && input.inventoryOpen;
-        const auto pageItems=[](int page) {
-            return std::min(creativePageSize,int(creativeCatalog().size())-page*creativePageSize);
-        };
+        input.searchCatalog=browse;
         const InventoryLayout layout(width,height,browse?creativePageSize:
             (input.inventoryOpen || input.endMenu ? player.station.count() : 0),browse?10:player.station.columns(),browse);
         applyMenuInput(menu, layout, player, notice);
         SidePanel side;
         if(browse) {
-            side.catalog=true; side.columns=10;side.page=input.catalogPage;side.pages=creativePageCount();
-            for(int i=0;i<pageItems(side.page);++i)
-                side.items.push_back(creativeStack(creativeCatalog()[side.page*creativePageSize+i]));
+            const auto matches=creativeMatches(input.catalogQuery);
+            side.catalog=true; side.columns=10;side.page=input.catalogPage;side.pages=creativePageCount(matches);
+            side.query=input.catalogQuery;
+            for(int i=side.page*creativePageSize;i<std::min(int(matches.size()),(side.page+1)*creativePageSize);++i)
+                side.items.push_back(creativeStack(matches[i]));
         } else if (input.inventoryOpen) {
             StationInventory adapter(player.inventory, player.station, player.stations,player.creative);
             side.title = player.station.title();
@@ -1828,6 +2017,12 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         effects.underwater=world.waterAt(player.eye());
         effects.creative=player.creative;
         effects.enemyDeath=player.combat.deathAge;
+        for(int i=0;i<2;++i) {
+            const auto& actor=i==0?player.skeleton:player.griefer;
+            if(actor.enemy) effects.hostiles[i]=HostileVisual{*actor.enemy,actor.kind,actor.deathAge,actor.hitFlash>0};
+        }
+        for(const auto& arrow:player.arrows)
+            effects.arrows.emplace_back(arrow.position+arrow.direction*-.43f,arrow.position);
         if(effectsCapture) {
             effects.crack=Cell{1,49,3};
             effects.crackedMaterial=Material::furnace;
@@ -1841,8 +2036,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         renderer.draw(player.eye(), player.yaw, player.pitch, width, height, window.font,
                       title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight && daylight == 0 && !dayCapture && !distantCapture, player.inventory, player.health,
                       player.drops, std::fmod(std::chrono::duration<float>(now - started).count(), 72.f), input.inventoryOpen, cursor.x, cursor.y, input.graphics, input.pause, (dayCapture || systemsCapture || effectsCapture || underwaterCapture || deathCapture) ? 1.f : daylight, input.dayTest, side, player.swing / .26f, player.combat.enemy, player.combat.hitFlash > 0, input.dead,
-                      player.livestock.animals, player.bowCharge, player.arrowTrail>0 ?
-                        std::optional(std::pair{player.arrowStart,player.arrowEnd}):std::nullopt,player.sleeping,effects);
+                      player.livestock.animals, player.bowCharge,player.sleeping,effects);
 
         if(systemsCapture) {
             captureFailed |= !saveFrame(output/"world-systems.png",width,height);
@@ -1858,7 +2052,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         if(underwaterCapture) captureFailed|=!saveFrame(output/"underwater.png",width,height);
         if(deathCapture) {
             captureFailed|=!saveFrame(output/(frame==958?"mob-fallen.png":"mob-smoke.png"),width,height);
-            player.combat={};
+            player.combat=Combat();
         }
         if (graphicsCapture) {
             captureFailed |= !saveFrame(output / "graphics.png",width,height);

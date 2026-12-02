@@ -69,6 +69,9 @@ Material World::get(Cell c) const {
 
 bool World::set(Cell c, Material material) {
     if (!contains(c) || material >= Material::count) return false;
+    if(material==Material::fire)
+        for(const auto d:neighbors)
+            if(water(get({c.x+d.x,c.y+d.y,c.z+d.z}))) return false;
     if (!overworld_) {
         auto& current = blocks_[index(c)];
         if (current != material) {
@@ -370,14 +373,14 @@ std::optional<Hit> World::trace(Vec3 origin, Vec3 direction, float reach, bool l
         if (crossing[2] < crossing[axis]) axis = 2;
         if(!lightRay && bedPart(material)) {
             const auto top=cell.y+.5;
-            if(origin.y+direction.y*entry<=top) return Hit{cell,adjacent};
+            if(origin.y+direction.y*entry<=top) return Hit{cell,adjacent,entry};
             if(direction.y<0) {
                 const auto surface=(top-origin.y)/direction.y;
-                if(surface<=crossing[axis] && surface<=reach) return Hit{cell,{cell.x,cell.y+1,cell.z}};
+                if(surface<=crossing[axis] && surface<=reach) return Hit{cell,{cell.x,cell.y+1,cell.z},surface};
             }
         } else if (lightRay ? blocksLight(material) :
             material != Material::air && !(throughLiquids && (liquid(material) || material==Material::fire)))
-            return Hit{cell,adjacent};
+            return Hit{cell,adjacent,entry};
         if (crossing[axis] > reach || !std::isfinite(crossing[axis])) return std::nullopt;
         adjacent = cell;
         *coordinates[axis] += step[axis];

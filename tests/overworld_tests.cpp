@@ -68,7 +68,7 @@ void validateTerrain() {
             low = std::min(low, y);
             high = std::max(high, y);
         }
-    require(high - low >= 4, "Spawn terrain did not have enough nearby relief");
+    require(high - low <= 7, "Spawn terrain is too steep for the flatter overworld profile");
     std::vector<Cell> route{{0, 0, 0}};
     std::unordered_set<Cell, CellHash> seen{{0, 0, 0}};
     bool escaped = false;

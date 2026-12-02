@@ -7,6 +7,7 @@
 #include <limits>
 #include <utility>
 #include <vector>
+#include <string>
 
 namespace darkcraft {
 enum class Item : unsigned {
@@ -15,7 +16,7 @@ enum class Item : unsigned {
     stoneAxe, stoneShovel, stoneHoe, stoneSword,
     rawCopper=160,rawIron,rawGold,rawSapphire,rawDiamond,
     copperIngot,ironIngot,goldIngot,sapphire,diamond,
-    seeds,sheepMeat,cowMeat,leather,rope,bow,arrow,bucket,waterBucket,lavaBucket,
+    seeds,sheepMeat,cowMeat,leather,rope,bow,arrow,bucket,waterBucket,lavaBucket,bone,rawChicken,egg,gunpowder,brineStone,
     metalTools=192, metalArmor=224, leatherArmor=250
 };
 static_assert(unsigned(Material::count) <= unsigned(Item::pick));
@@ -26,14 +27,14 @@ constexpr bool metalTool(Item item) { return unsigned(item)>=192 && unsigned(ite
 constexpr bool craftedArmor(Item item) { return (unsigned(item)>=224 && unsigned(item)<249) ||
                                                    (unsigned(item)>=250 && unsigned(item)<255); }
 constexpr bool validItem(Item item) {
-    return materialOf(item) != Material::air || (item >= Item::pick && item <= Item::stick) || (item >= Item::woodPick && item <= Item::stoneSword) || (item>=Item::rawCopper && item<=Item::lavaBucket) ||
+    return materialOf(item) != Material::air || (item >= Item::pick && item <= Item::stick) || (item >= Item::woodPick && item <= Item::stoneSword) || (item>=Item::rawCopper && item<=Item::brineStone) ||
            metalTool(item) || craftedArmor(item);
 }
 constexpr std::string_view itemName(Item item) {
     constexpr std::string_view names[]{
         "Raw copper","Raw iron","Raw gold","Rough sapphire","Rough diamond","Copper ingot","Iron ingot",
         "Gold ingot","Sapphire","Diamond","Seeds","Mutton","Beef","Leather","Rope","Bow","Arrow",
-        "Bucket","Water bucket","Lava bucket"
+        "Bucket","Water bucket","Lava bucket","Bone","Raw chicken","Egg","Gunpowder","Brine stone"
     };
     constexpr std::string_view tools[5][5]{
         {"Copper pick","Copper axe","Copper shovel","Copper hoe","Copper sword"},
@@ -48,7 +49,7 @@ constexpr std::string_view itemName(Item item) {
         {"Sapphire helmet","Sapphire armor","Sapphire legs","Sapphire boots","Sapphire gloves"},
         {"Diamond helmet","Diamond armor","Diamond legs","Diamond boots","Diamond gloves"},
         {"Leather helmet","Leather armor","Leather legs","Leather boots","Leather gloves"}};
-    if (item>=Item::rawCopper && item<=Item::lavaBucket) return names[unsigned(item)-unsigned(Item::rawCopper)];
+    if (item>=Item::rawCopper && item<=Item::brineStone) return names[unsigned(item)-unsigned(Item::rawCopper)];
     if (metalTool(item)) return tools[(unsigned(item)-192)/5][(unsigned(item)-192)%5];
     if (craftedArmor(item)) return unsigned(item)>=250 ? armor[5][unsigned(item)-250] :
         armor[(unsigned(item)-224)/5][(unsigned(item)-224)%5];
@@ -121,7 +122,7 @@ struct Stack {
 };
 constexpr unsigned stackLimit(Item item) {
     return materialOf(item) == Material::air && !(item >= Item::coal && item <= Item::stick)
-        && !(item>=Item::rawCopper && item<=Item::rope) && item!=Item::arrow ? 1u : std::numeric_limits<unsigned>::max();
+        && !(item>=Item::rawCopper && item<=Item::rope) && item!=Item::arrow && !(item>=Item::bone&&item<=Item::brineStone) ? 1u : 64u;
 }
 constexpr unsigned durability(Item item) {
     return itemTool(item)==Tool::hand ? 0u : toolTier(item)==1 ? 60u : toolTier(item)==2 ? 132u : 240u+60u*toolTier(item);
@@ -270,6 +271,7 @@ struct SidePanel {
     float progress = 0;
     bool catalog=false;
     int page=0, pages=0;
+    std::string query;
 };
 struct InventoryLayout {
     UiRect panel, extraPanel{}, previousPage{}, nextPage{};
@@ -277,9 +279,9 @@ struct InventoryLayout {
     int cell;
     InventoryLayout(int width, int height, int extra = 0, int columns = 0, bool creative = false) {
         if(creative) {
-            cell=std::clamp(std::min((width-72)/10,(height-132)/6),18,58);
-            panel={(width-10*cell-48)/2,(height-6*cell-116)/2,10*cell+48,6*cell+116};
-            const int x=panel.x+24,y=panel.y+55;
+            cell=std::clamp(std::min((width-72)/10,(height-162)/6),18,58);
+            panel={(width-10*cell-48)/2,(height-6*cell-146)/2,10*cell+48,6*cell+146};
+            const int x=panel.x+24,y=panel.y+85;
             for(int i=0;i<extra;++i)
                 slots[Inventory::slots+i]={x+i%10*cell,y+i/10*cell,cell-4,cell-4};
             for(int i=0;i<Hotbar::slots;++i)

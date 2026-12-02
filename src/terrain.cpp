@@ -119,10 +119,10 @@ int surfaceAt(std::uint32_t seed, int x, int z) {
     const float rolling = noise(seed + 13, x, z, 48);
     const float detail = noise(seed + 37, x, z, 15) - .5f;
     const float grain = noise(seed + 43, x, z, 6) - .5f;
-    const float ridge = std::max(0.f, noise(seed + 61, x, z, 144) - .52f);
-    const float hills = biomeAt(seed, x, z) == Biome::plains ? .72f : 1.f;
-    const float normal = 4.f + rolling * 12.f + (detail * 11.f + grain * 4.f) * hills
-        + ridge * ridge * (235.f + detail * 120.f);
+    const float ridge = std::max(0.f, noise(seed + 61, x, z, 144) - .73f);
+    const float hills = biomeAt(seed, x, z) == Biome::desert ? .65f : .34f;
+    const float normal = 4.f + rolling * 7.f + (detail * 11.f + grain * 4.f) * hills
+        + ridge * ridge * (1050.f + detail * 240.f);
     const float spawnBlend = std::clamp((float(std::max(std::abs(x), std::abs(z))) - 1.f) / 12.f, 0.f, 1.f);
     return std::clamp(int(std::round(seed==7241 ? std::lerp(7.f, normal, spawnBlend) : normal)), 1, 108);
 }

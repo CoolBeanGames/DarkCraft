@@ -200,8 +200,20 @@ int main() try {
        inventory.at(2)!=Stack{Material::sand,1} || !inventory.infiniteCursor) return 33;
     infinite.cancelTemplate();
     infinite.quickMove(2);
-    if(oven.slots[0]!=Stack{Material::sand,128} || inventory.infiniteCursor ||
+    if(oven.slots[0]!=Stack{Material::sand,64} || inventory.infiniteCursor ||
        inventory.at(2)!=Stack{Material::sand,1}) return 34;
+    inventory=Inventory{};
+    StationMenu craftMenu;
+    craftMenu.personal[0]={Material::timber,17};
+    StationInventory batch(inventory,craftMenu,book);
+    batch.quickMove(Inventory::slots+craftMenu.side());
+    if(inventory.at(0)!=Stack{Material::planks,64} || craftMenu.personal[0]!=Stack{Material::timber,1}) return 35;
+    batch.quickMove(Inventory::slots+craftMenu.side());
+    if(inventory.at(1)!=Stack{Material::planks,4} || craftMenu.personal[0].count) return 36;
+    const Cell flame{21,4,6}, rain{21,5,6};
+    world.set(flame,Material::fire);
+    world.set(rain,Material::waterSource);
+    if(world.get(flame)==Material::fire) return 37;
     auto worn=Stack{Item::pick,1,131};
     inventory.hotbar.restore(0,worn);
     if(!inventory.hotbar.damageTool()||inventory.at(0).count) return 12;

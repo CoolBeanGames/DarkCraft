@@ -35,7 +35,7 @@ struct Face {
     Material material;
 };
 struct LightSource { Cell cell; Material material; };
-struct Hit { Cell block; Cell adjacent; };
+struct Hit { Cell block; Cell adjacent; double distance=0; };
 inline constexpr std::array<Cell, 6> neighbors{{
     {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
 }};

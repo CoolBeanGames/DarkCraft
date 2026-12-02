@@ -1,6 +1,8 @@
 #pragma once
 
 #include "inventory.hpp"
+#include <cctype>
+#include <string>
 
 namespace darkcraft {
 inline Stack creativeStack(Item item) {
@@ -26,21 +28,33 @@ inline const std::vector<Item>& creativeCatalog() {
 }
 
 inline constexpr int creativePageSize=50;
-inline int creativePageCount() {
-    return (int(creativeCatalog().size())+creativePageSize-1)/creativePageSize;
+inline std::vector<Item> creativeMatches(std::string query) {
+    auto lower=[](unsigned char c){return char(std::tolower(c));};
+    std::ranges::transform(query,query.begin(),lower);
+    std::vector<Item> matches;
+    for(const auto item:creativeCatalog()) {
+        std::string name(itemName(item));
+        std::ranges::transform(name,name.begin(),lower);
+        if(name.find(query)!=std::string::npos) matches.push_back(item);
+    }
+    return matches;
+}
+inline int creativePageCount(const std::vector<Item>& items) {
+    return std::max(1,(int(items.size())+creativePageSize-1)/creativePageSize);
 }
 
 struct CreativeInventory {
     Inventory& player;
     Stack& carried;
     int page;
-    CreativeInventory(Inventory& inventory,int page) : player(inventory),carried(inventory.carried),page(page) {}
+    const std::vector<Item>& items;
+    CreativeInventory(Inventory& inventory,int page,const std::vector<Item>& items) : player(inventory),carried(inventory.carried),page(page),items(items) {}
     void lift(int index,bool) {
         const int entry=page*creativePageSize+index-Inventory::slots;
         if(index<Hotbar::slots) {
             if(player.at(index).count) carried=creativeStack(player.at(index).item);
-        } else if(index>=Inventory::slots && entry>=0 && entry<int(creativeCatalog().size())) {
-            carried=creativeStack(creativeCatalog()[entry]);
+        } else if(index>=Inventory::slots && entry>=0 && entry<int(items.size())) {
+            carried=creativeStack(items[entry]);
         }
         player.infiniteCursor=carried.count!=0;
     }

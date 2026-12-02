@@ -99,14 +99,22 @@ void StationInventory::quickMove(int index) {
         const int extra = index - Inventory::slots;
         if (!available(extra)) return;
         if (crafting() && isOutput(extra)) {
-            // Preview on a copy so a partially fitting result cannot spend ingredients.
-            auto result = recipe(menu.grid(), menu.side());
-            if (!result.count) return;
-            auto candidate = player;
-            candidate.quickCollect(result,true,true);
-            if (result.count) return;
-            Stack spent;
-            if (takeRecipe(menu.grid(),menu.side(),spent)) player = std::move(candidate);
+            const auto unit=recipe(menu.grid(),menu.side());
+            if(!unit.count) return;
+            auto grid=menu.grid();
+            auto candidate=player;
+            for(unsigned count=0;count+unit.count<=stackLimit(unit.item);count+=unit.count) {
+                if(recipe(grid,menu.side())!=unit) break;
+                auto next=candidate;
+                auto result=unit;
+                next.quickCollect(result,true,true);
+                if(result.count) break;
+                Stack spent;
+                if(!takeRecipe(grid,menu.side(),spent)) break;
+                candidate=std::move(next);
+                player=candidate;
+                menu.grid()=grid;
+            }
         } else {
             auto& source=extraSlot(extra);
             auto remainder=source;

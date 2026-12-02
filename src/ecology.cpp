@@ -12,6 +12,11 @@ bool replaceable(Material m) { return m==Material::air || plant(m) || liquid(m) 
 
 void World::scheduleEnvironment(Cell cell, Material previous) {
     const auto current=get(cell);
+    if(water(current))
+        for(const auto d:neighbors) {
+            const auto adjacent=offset(cell,d);
+            if(get(adjacent)==Material::fire) set(adjacent,Material::air);
+        }
     if(!liquid(current)) claims_.erase(cell);
     if(current==Material::fire || current==Material::burningCoal || lava(current)) fire_.add(cell);
     if(current!=Material::fire && current!=Material::burningCoal) fireAge_.erase(cell);
@@ -206,7 +211,7 @@ bool World::simulateFluid() {
             }
         }
         const int rawWater=total(waterClaims);
-        if(rawWater>=14) {
+        if(rawWater>=14 && (solid(get(offset(c,{0,-1,0}))) || get(offset(c,{0,-1,0}))==Material::waterSource)) {
             changes.push_back({c,Material::waterSource,{}});
             continue;
         }
@@ -232,8 +237,8 @@ bool World::simulateFluid() {
 bool World::simulateFire() {
     static const auto offsets=[]{
         std::vector<Cell> result;
-        for(int y=-9;y<=9;++y) for(int z=-9;z<=9;++z) for(int x=-9;x<=9;++x)
-            if(x*x+y*y+z*z>0 && x*x+y*y+z*z<=81) result.push_back({x,y,z});
+        for(int y=-2;y<=2;++y) for(int z=-2;z<=2;++z) for(int x=-2;x<=2;++x)
+            if(x*x+y*y+z*z>0 && x*x+y*y+z*z<=4) result.push_back({x,y,z});
         std::stable_sort(result.begin(),result.end(),[](Cell a,Cell b) {
             return a.x*a.x+a.y*a.y+a.z*a.z < b.x*b.x+b.y*b.y+b.z*b.z;
         });
@@ -253,12 +258,14 @@ bool World::simulateFire() {
         const auto age=fireAge_[c]++;
         if(kind==Material::fire && age>=45) {changed|=set(c,Material::air);continue;}
         const bool lavaHeat=lava(kind);
-        const auto first=lavaHeat?0u:(age*112)%offsets.size();
-        const auto last=lavaHeat?26u:std::min(first+112,offsets.size());
+        const auto first=0u;
+        const auto last=offsets.size();
+        if(age<3 || age%3!=0 || (kind==Material::fire && age>15)) {fire_.add(c);continue;}
         for(auto j=first;j<last;++j) {
             const auto d=offsets[j], target=offset(c,d);
             const auto material=get(target);
             if(!flammable(material) && material!=Material::coalBlock) continue;
+            if(std::ranges::any_of(neighbors,[&](Cell d){return water(get(offset(target,d)));})) continue;
             if(!lavaHeat) {
                 const double distance=std::sqrt(double(d.x*d.x+d.y*d.y+d.z*d.z));
                 const Vec3 ray{d.x/distance,d.y/distance,d.z/distance};
@@ -272,6 +279,7 @@ bool World::simulateFire() {
                 if(mate) set(*mate,Material::fire);
                 ignitions_.emplace_back(target,material);
                 changed=true;
+                break;
             }
         }
         fire_.add(c);

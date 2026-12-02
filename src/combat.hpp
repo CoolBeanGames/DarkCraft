@@ -24,7 +24,25 @@ inline float attackDamage(Item held) {
            (itemTool(held) == Tool::axe ? 3.f + toolTier(held) : 2.f);
 }
 
+enum class Hostile { brine, skeleton, griefer };
+inline bool directSun(const World& world,Vec3 p) {
+    for(int y=int(std::floor(p.y+1.3));y<maxY;++y)
+        if(blocksLight(world.get({int(std::floor(p.x)),y,int(std::floor(p.z))}))) return false;
+    return true;
+}
+inline bool artificialLight(const World& world,Vec3 p) {
+    for(const auto& lamp:world.lightsNear(chunkAt(int(std::floor(p.x)),int(std::floor(p.z))))) {
+        const Vec3 delta{lamp.cell.x+.5-p.x,lamp.cell.y+.5-p.y,lamp.cell.z+.5-p.z};
+        const auto distance=std::sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z);
+        if(distance>=block(lamp.material).lightRange*.9f || distance<.001) continue;
+        const auto hit=world.trace(p,delta*float(1/distance),float(distance),true);
+        if(!hit || hit->block==lamp.cell) return true;
+    }
+    return false;
+}
 struct Combat {
+    Hostile kind=Hostile::brine;
+    bool fired=false, exploded=false, lootReady=false;
     std::optional<Vec3> enemy;
     float health = 18, playerCooldown = 0, enemyCooldown = 0, respawn = 14;
     int spawnSide = 0;
@@ -32,10 +50,25 @@ struct Combat {
     float hitFlash = 0, deathAge=0;
     MobMotion motion;
 
+    explicit Combat(Hostile archetype=Hostile::brine) : kind(archetype) {
+        if(kind==Hostile::skeleton) {respawn=6;spawnSide=2;}
+        if(kind==Hostile::griefer) {respawn=26;spawnSide=1;}
+    }
+
     void die() {
+        lootReady=true;
         health=0;
         deathAge=.001f;
         enemyImpulse={};
+    }
+
+    void hurt(float damage,Vec3 aim) {
+        if(!enemy || deathAge>0) return;
+        health-=damage;
+        enemyImpulse={aim.x*15,0,aim.z*15};
+        motion.vertical=4.f;
+        hitFlash=.22f;
+        if(health<=0) die();
     }
 
     bool attack(const World& world, Vec3 eye, Vec3 aim, Item held, bool arrow = false) {
@@ -47,11 +80,7 @@ struct Combat {
             world.trace(eye, aim, float(distance), true)) return false;
         if (playerCooldown <= 0) {
             playerCooldown = .4f;
-            health -= arrow ? 7.f : attackDamage(held);
-            enemyImpulse = {aim.x*15.0,0,aim.z*15.0};
-            motion.vertical=4.f;
-            hitFlash = .22f;
-            if (health <= 0) die();
+            hurt(arrow ? 7.f : attackDamage(held),aim);
         }
         return true;
     }
@@ -60,11 +89,12 @@ struct Combat {
         playerCooldown = std::max(0.f, playerCooldown - seconds);
         enemyCooldown = std::max(0.f, enemyCooldown - seconds);
         hitFlash = std::max(0.f,hitFlash-seconds);
-        if (!world.outdoors() || daytime) { enemy.reset(); deathAge=0; return; }
+        fired=false;exploded=false;
+        if (!world.outdoors()) { enemy.reset(); deathAge=0; return; }
         if(enemy && deathAge>0) {
             deathAge+=seconds;
             if(deathAge<1.f) motion.tick(world,*enemy,seconds);
-            if(deathAge>=1.55f) {enemy.reset();respawn=25;deathAge=0;}
+            if(deathAge>=1.55f) {enemy.reset();respawn=kind==Hostile::skeleton?9:45;deathAge=0;}
             return;
         }
         if (!enemy) {
@@ -73,11 +103,13 @@ struct Combat {
             constexpr Cell offsets[]{{9,0,0},{0,0,9},{-9,0,0},{0,0,-9}};
             const auto offset = offsets[spawnSide++ % 4];
             const int x = int(std::floor(feet.x)) + offset.x, z = int(std::floor(feet.z)) + offset.z;
-            respawn = 3;
+            respawn = kind==Hostile::skeleton?4:12;
             if (!world.loaded(chunkAt(x,z))) return;
             for (int y = int(feet.y)+3; y >= int(feet.y)-4; --y) {
                 const Vec3 position{x+.5,double(y),z+.5};
-                if (!world.overlaps(position) && solid(world.get({x,y-1,z}))) {
+                if (!world.overlaps(position) && solid(world.get({x,y-1,z})) &&
+                    !artificialLight(world,position+Vec3{0,.75,0}) &&
+                    (kind==Hostile::griefer || !daytime || !directSun(world,position))) {
                     enemy = position; health = 18; enemyImpulse={}; motion={}; break;
                 }
             }
@@ -90,14 +122,26 @@ struct Combat {
         const auto displaced = p + enemyImpulse * seconds;
         if (!world.overlaps(displaced)) p = displaced;
         enemyImpulse = enemyImpulse * std::max(0.f,1.f-seconds*9.f);
-        if (!immune && distance < 1.15 && std::abs(feet.y-p.y) < 1.4 && enemyCooldown == 0 &&
-            !world.trace({p.x,p.y+.7,p.z},{dx/std::max(distance,.001),0,dz/std::max(distance,.001)},float(distance),true)) {
-            playerHealth = std::max(0.f, playerHealth - 10);
-            const double length = std::max(distance,.001);
-            playerImpulse = {dx/length*6.,0,dz/length*6.};
-            enemyCooldown = 1.f;
+        const auto origin=p+Vec3{0,1.15,0};
+        const auto visible=[&](double height) {
+            const auto delta=(feet+Vec3{0,height,0})+origin*-1.f;
+            const auto length=std::sqrt(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z);
+            return length>.001 && !world.trace(origin,delta*float(1/length),float(length),true);
+        };
+        if(enemyCooldown<=0) {
+            if(kind==Hostile::skeleton && distance<15 && visible(1)) {
+                fired=true;enemyCooldown=2.4f;
+            } else if(kind==Hostile::griefer && distance<2.7 &&
+                      (visible(.2)||visible(.9)||visible(1.6))) {
+                exploded=true;die();return;
+            } else if(kind==Hostile::brine && !immune && distance<1.15 && visible(.8)) {
+                playerHealth=std::max(0.f,playerHealth-10);
+                const auto length=std::max(distance,.001);
+                playerImpulse={dx/length*6,0,dz/length*6};
+                enemyCooldown=1.f;
+            }
         }
-        if (distance > .65) {
+        if (distance > (kind==Hostile::skeleton?6.:.65)) {
             const double speed = seconds * 1.65 / distance;
             for (const Vec3 delta : {Vec3{dx*speed,0,0}, Vec3{0,0,dz*speed}}) {
                 if (!world.overlaps(p+delta)) p = p+delta;
@@ -105,6 +149,7 @@ struct Combat {
             }
         }
         health-=motion.tick(world,p,seconds)+world.heatAt(p)*seconds;
+        if(daytime && kind!=Hostile::griefer && directSun(world,p)) health-=9*seconds;
         if(health<=0) die();
     }
 };

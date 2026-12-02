@@ -186,6 +186,13 @@ void icon(Stack stack, UiRect r, const unsigned* textures) {
         rect({x,y,r.width*3/5,r.height/2});
         glColor3f(pigment.r*.63f,pigment.g*.63f,pigment.b*.63f);
         rect({x+3,y+r.height/2-3,r.width*3/5-3,3});
+    } else if(stack.item>=Item::bone && stack.item<=Item::brineStone) {
+        constexpr Color pigments[]{{.87f,.83f,.71f},{.88f,.62f,.54f},{.91f,.87f,.74f},{.29f,.30f,.32f},{.24f,.56f,.60f}};
+        const auto color=pigments[unsigned(stack.item)-unsigned(Item::bone)];
+        glColor3f(color.r,color.g,color.b);
+        rect({r.x+r.width/4,r.y+r.height/4,r.width/2,r.height/2});
+        glColor3f(color.r*.69f,color.g*.69f,color.b*.69f);
+        rect({r.x+r.width/3,r.y+r.height*2/3,r.width/3,r.height/6});
     } else if (stack.item==Item::bow || stack.item==Item::arrow) {
         glColor3f(.64f,.45f,.27f);
         rect({r.x+r.width/2,r.y+3,4,r.height-6});
@@ -321,6 +328,12 @@ void drawInventory(unsigned font, int width, int height, const Inventory& invent
     if(side.catalog) {
         print(font,panel.x+24,panel.y+30,"CREATIVE CATALOG");
         print(font,panel.x+panel.width-104,panel.y+30,"TAB CLOSE");
+        glColor3f(.17f,.14f,.10f);
+        rect({panel.x+24,panel.y+43,panel.width-48,25});
+        glColor3f(.94f,.87f,.74f);
+        const auto query=side.query.empty()?std::string("Type to search by name"):"Search   "+side.query;
+        print(font,panel.x+32,panel.y+60,query.c_str());
+        if(side.items.empty()) print(font,panel.x+32,panel.y+105,"No matching items");
         const int hover=layout.at(mouseX,mouseY);
         for(int i=0;i<int(side.items.size());++i) {
             const int index=Inventory::slots+i;
@@ -702,7 +715,12 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
             if(side==2) boxes[0].z1=.5f;
         } else if (isDoor(material)) {
             boxes[0]=openDoor(material) ? Box{0,0,0,.13f,1,1}:Box{0,0,.44f,1,1,.57f};
-        } else if(material==Material::ladder) boxes[0]={0,0,.92f,1,1,.98f};
+        } else if(material==Material::ladder) {
+            boxes[0]={.13f,0,.92f,.21f,1,.98f};
+            boxes[1]={.79f,0,.92f,.87f,1,.98f};
+            segments=2;
+            for(int i=0;i<4;++i) boxes[segments++]={.21f,.09f+i*.25f,.92f,.79f,.17f+i*.25f,.98f};
+        }
         else if(material==Material::pane) boxes[0]={0,0,.46f,1,1,.54f};
         else if(bedPart(material)) boxes[0]={0,0,0,1,.5f,1};
         else if(material==Material::hopper) {
@@ -836,8 +854,8 @@ void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ, int pas
 void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
                          const char* overlay, const char* status, bool detailed, bool flashlight, const Inventory& inventory, float health,
                          const DropField& drops, float seconds, bool menuOpen, int mouseX, int mouseY, const GraphicsOptions& graphics,
-                         PausePage pause, float daylight, bool testDay, const SidePanel& side, float swing, std::optional<Vec3> enemy, bool hitFlash, bool dead,const std::array<Animal,2>& livestock, float aim,
-                         std::optional<std::pair<Vec3,Vec3>> arrow,bool sleeping, const WorldEffects& effects) const {
+                         PausePage pause, float daylight, bool testDay, const SidePanel& side, float swing, std::optional<Vec3> enemy, bool hitFlash, bool dead,const std::array<Animal,3>& livestock, float aim,
+                         bool sleeping, const WorldEffects& effects) const {
     const int distance = graphics.distance;
     const int clipDistance = std::max(64 + 26 * distance, daylight > 0 ? 100 : 64);
     const float litEnd = float(42 + 19 * distance);
@@ -940,11 +958,11 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         }
         glEnd(); glLineWidth(1.f);glDisable(GL_BLEND);
     }
-    if (enemy) {
+    const auto drawHostile=[&](const Vec3* enemy,Hostile kind,float death,bool hitFlash) {
         glPushMatrix();
         glTranslatef(float(enemy->x-referenceX),float(enemy->y),float(enemy->z-referenceZ));
-        if(effects.enemyDeath>=1.f) {
-            const float time=(effects.enemyDeath-1.f)/.55f;
+        if(death>=1.f) {
+            const float time=(death-1.f)/.55f;
             glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
             glDepthMask(GL_FALSE);glDisable(GL_CULL_FACE);
             glRotatef(float(std::atan2(eye.x-enemy->x,eye.z-enemy->z)*57.29578),0,1,0);
@@ -961,32 +979,54 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
             glEnd();glDepthMask(GL_TRUE);glEnable(GL_CULL_FACE);glDisable(GL_BLEND);
         } else {
             glRotatef(float(std::atan2(eye.x-enemy->x,eye.z-enemy->z)*57.29578),0,1,0);
-            const auto fall=std::clamp(effects.enemyDeath/.26f,0.f,1.f);
+            const auto fall=std::clamp(death/.26f,0.f,1.f);
             glTranslatef(0,.29f*fall,0);
             glRotatef(89.f*fall,0,0,1);
             if(!hitFlash) {
                 glEnable(GL_TEXTURE_2D);
-                glBindTexture(GL_TEXTURE_2D,entityTextures_[0]?entityTextures_[0]:textures_[int(Material::slate)]);
+                glBindTexture(GL_TEXTURE_2D,kind==Hostile::skeleton?textures_[int(Material::wool)]:kind==Hostile::griefer?textures_[int(Material::leaves)]:entityTextures_[0]?entityTextures_[0]:textures_[int(Material::slate)]);
             }
             const auto body=[&](float w,float h,float d,float x,float y,float z) {
-                dropBox(w,h,d,x,y,z,hitFlash?Color{1,1,1}:Color{.86f,.86f,.86f},hitFlash);
+                const auto tint=kind==Hostile::skeleton?Color{1.f,1.f,.89f}:
+                    kind==Hostile::griefer?Color{.67f,.83f,.37f}:Color{.86f,.86f,.86f};
+                dropBox(w,h,d,x,y,z,hitFlash?Color{1,1,1}:tint,hitFlash);
             };
             body(.52f,.82f,.32f,0,.8f,0);
             body(.43f,.40f,.36f,0,1.42f,0);
             body(.16f,.47f,.18f,-.14f,.23f,0);
             body(.16f,.47f,.18f,.14f,.23f,0);
+            if(kind==Hostile::skeleton) {
+                dropBox(.07f,.68f,.08f,.42f,1.02f,.19f,{.63f,.39f,.20f},true);
+                dropBox(.18f,.07f,.08f,.39f,1.32f,.19f,{.63f,.39f,.20f},true);
+            } else if(kind==Hostile::griefer) {
+                body(.24f,.32f,.22f,-.24f,.18f,.13f);
+                body(.24f,.32f,.22f,.24f,.18f,.13f);
+            }
             glDisable(GL_TEXTURE_2D);
             const auto eyes=hitFlash?Color{1,1,1}:Color{.64f,.84f,.83f};
             dropBox(.07f,.05f,.025f,-.10f,1.46f,.18f,eyes,true);
             dropBox(.07f,.05f,.025f,.10f,1.46f,.18f,eyes,true);
         }
         glPopMatrix();
-    }
+    };
+    if(enemy) drawHostile(&*enemy,Hostile::brine,effects.enemyDeath,hitFlash);
+    for(const auto& other:effects.hostiles)
+        if(other) drawHostile(&other->position,other->kind,other->death,other->flash);
     for(const auto& animal:livestock) {
         if(!animal.feet) continue;
         const auto p=*animal.feet;
         glPushMatrix();
         glTranslatef(float(p.x-referenceX),float(p.y),float(p.z-referenceZ));
+        glRotatef(animal.yaw,0,1,0);
+        if(animal.chicken) {
+            const auto plumage=animal.hit>0?Color{1,1,1}:Color{.92f,.89f,.76f};
+            dropBox(.42f,.38f,.50f,0,.42f,0,plumage,animal.hit>0);
+            dropBox(.23f,.26f,.24f,0,.65f,.26f,plumage,animal.hit>0);
+            dropBox(.13f,.09f,.15f,0,.64f,.42f,{.92f,.65f,.19f},true);
+            for(float x:{-.10f,.10f}) dropBox(.05f,.25f,.08f,x,.14f,0,{.82f,.57f,.25f},true);
+            glPopMatrix();
+            continue;
+        }
         const auto skin=entityTextures_[animal.sheep?1:2];
         if(animal.hit<=0) {
             glEnable(GL_TEXTURE_2D);
@@ -1011,12 +1051,15 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         }
         glPopMatrix();
     }
-    if(arrow) {
-        glColor3f(.82f,.75f,.52f);
+    if(!effects.arrows.empty()) {
+        glColor3f(.87f,.76f,.53f);
+        glLineWidth(2);
         glBegin(GL_LINES);
-        glVertex3d(arrow->first.x-referenceX,arrow->first.y-.07,arrow->first.z-referenceZ);
-        glVertex3d(arrow->second.x-referenceX,arrow->second.y,arrow->second.z-referenceZ);
-        glEnd();
+        for(const auto& [tail,point]:effects.arrows) {
+            glVertex3d(tail.x-referenceX,tail.y,tail.z-referenceZ);
+            glVertex3d(point.x-referenceX,point.y,point.z-referenceZ);
+        }
+        glEnd();glLineWidth(1);
     }
     auto plants=[&](const Mesh& mesh) {
         for(const auto& face:mesh.plants) {
