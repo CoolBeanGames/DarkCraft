@@ -567,10 +567,10 @@ void benchmarkDistantLight(World& world) {
     }
     world.set({0, 51, 18}, Material::ember);
 }
-void benchmarkLightOccluder(World& world) {
+void benchmarkLightOccluder(World& world, bool blocked) {
     for (int x = -4; x <= 4; ++x)
         for (int y = 49; y <= 55; ++y)
-            world.set({x, y, 1}, Material::stone);
+            world.set({x, y, 1}, blocked ? Material::stone : Material::air);
 }
 bool verifyDistantPixel(int width, int height, bool visible) {
     glReadBuffer(GL_BACK);
@@ -623,6 +623,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
             renderer.update(world, player.eye(), world.takeMeshChanges());
             Sleep(1);
         }
+        benchmarkLightOccluder(world, false);
         verifyPlayerCheckpoint(root);
         verifyPlayControls(window.handle, world, renderer);
         benchmarkShelter(world);
@@ -724,7 +725,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
             }
         }
         if (benchmark && !interior && frame == 965) benchmarkDistantLight(world);
-        if (benchmark && !interior && frame == 1010) benchmarkLightOccluder(world);
+        if (benchmark && !interior && frame == 1010) benchmarkLightOccluder(world, true);
         const bool distantCapture = benchmark && !interior && (frame == 995 || frame == 1040);
         if (distantCapture) {
             player.feet = {.5, 50, -15.5};
