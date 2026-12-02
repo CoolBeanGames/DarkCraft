@@ -1,3 +1,4 @@
+#include "portals.hpp"
 #include "stations.hpp"
 #include "combat.hpp"
 #include <iostream>
@@ -227,6 +228,67 @@ int main() try {
     world.set({22,4,6},Material::waterSource);
     tick(120);
     if(world.get(farm)!=Material::wetTilledSoil) return 41;
+    World portals;
+    const Portal frame{{20,5,9},true};
+    buildSisterPortal(portals,frame);
+    if(!portalFrame(portals,frame,true) || !findPortal(portals,frame.cell(1,2),true)) return 42;
+    portals.set(frame.cell(0,2),Material::air);
+    collapsePortal(portals,frame.cell(0,2));
+    if(portals.get(frame.cell(1,2))!=Material::air) return 43;
+    portals.set(frame.cell(0,2),Material::obsidian);
+    if(!ignitePortal(portals,frame.cell(1,0)) || !portalFrame(portals,frame,true)) return 44;
+    const Portal wideFrame{{26,2,6},false,5,6};
+    buildSisterPortal(portals,wideFrame);
+    for(int h=1;h<wideFrame.height-1;++h) for(int w=1;w<wideFrame.width-1;++w)
+        portals.set(wideFrame.cell(w,h),h==1?Material::fire:Material::air);
+    if(!ignitePortal(portals,wideFrame.cell(2,0)) ||
+       findPortal(portals,wideFrame.cell(3,4),true)!=wideFrame) return 50;
+    const Portal floorFrame{{11,7,19},true,15,4,true};
+    buildSisterPortal(portals,floorFrame);
+    for(int h=1;h<floorFrame.height-1;++h) for(int w=1;w<floorFrame.width-1;++w)
+        portals.set(floorFrame.cell(w,h),Material::air);
+    if(!ignitePortal(portals,floorFrame.cell(1,0)) ||
+       findPortal(portals,floorFrame.cell(11,2),true)!=floorFrame) return 51;
+    portals.set(floorFrame.cell(14,1),Material::air);
+    collapsePortal(portals,floorFrame.cell(14,1));
+    if(portalBlock(portals.get(floorFrame.cell(1,1)))) return 52;
+    std::array<Stack,9> sword{};
+    sword[0]={Item::crystal,1};sword[3]={Item::crystal,1};sword[6]={Item::stick,1};
+    if(recipe(sword,3)!=Stack{Item::crystalSword,1} ||
+       smelt(Item::rawEnergenium)!=Stack{Item::activatedEnergenium,1} ||
+       smelt(Item::activatedEnergenium)!=Stack{Item::enrichedEnergenium,1} ||
+       smelt(Item::enrichedEnergenium)!=Stack{Item::energeniumIngot,1}) return 45;
+    const auto cavern=generateColumn(7241,{0,0},Dimension::sorrow);
+    for(int z=0;z<chunkSize;++z) for(int x=0;x<chunkSize;++x)
+        if(cavern.blocks[columnIndex(x,minY,z)]!=Material::sorrowStone ||
+           cavern.blocks[columnIndex(x,maxY-1,z)]!=Material::sorrowStone ||
+           cavern.blocks[columnIndex(x,45,z)]!=Material::air) return 46;
+    World reactions;
+    const Cell pool{20,4,6}, beach{21,4,6}, ice{20,4,7}, snow{19,4,6};
+    for(int z=4;z<=8;++z) for(int x=17;x<=24;++x) {
+        reactions.set({x,3,z},Material::stone);
+        reactions.set({x,4,z},Material::air);
+        reactions.set({x,5,z},Material::air);
+    }
+    reactions.set(beach,Material::sand);
+    reactions.set(ice,Material::ice);
+    reactions.set(snow,Material::snow);
+    reactions.set(pool,Material::lavaSource);
+    for(int i=0;i<18;++i) reactions.simulateBlocks(.01f,player);
+    if(reactions.get(beach)!=Material::glass || reactions.get(ice)!=Material::waterMelt75 ||
+       reactions.get(snow)!=Material::water1 || reactions.safeMobStep({20.5,4,6.5})) {
+        std::cerr<<"Lava reaction materials "<<int(reactions.get(beach))<<' '<<int(reactions.get(ice))<<' '
+                 <<int(reactions.get(snow))<<' '<<int(reactions.get(pool))<<'\n';
+        return 47;
+    }
+    const Cell lighterFlame{23,4,6};
+    reactions.set({23,3,6},Material::stone);
+    reactions.set(lighterFlame,Material::air);
+    if(!reactions.igniteFire(lighterFlame) || reactions.igniteFire({23,5,6})) return 48;
+    if(!acrossDoor(doorPart(true,true,false)) || !openDoor(doorPart(true,true,true)) ||
+       miningYield(doorPart(true,false,false))!=Item(Material::door)) return 49;
+    const auto route=reactions.mobDetour({20.5,4,5.5},{20.5,4,8.5});
+    if(!route || !reactions.safeMobStep(*route)) return 53;
     auto worn=Stack{Item::pick,1,131};
     inventory.hotbar.restore(0,worn);
     if(!inventory.hotbar.damageTool()||inventory.at(0).count) return 12;

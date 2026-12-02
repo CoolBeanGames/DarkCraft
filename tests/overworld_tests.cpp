@@ -84,7 +84,7 @@ void validateTerrain() {
         }
     }
     require(escaped, "The rough terrain surrounded spawn with unclimbable slopes");
-    std::array<bool, 3> biomes{};
+    std::array<bool, 7> biomes{};
     int highest = 0;
     for (int z = -1024; z <= 1024; z += 8) {
         for (int x = -1024; x <= 1024; x += 8) {
@@ -92,7 +92,7 @@ void validateTerrain() {
             highest = std::max(highest, surfaceAt(seed, x, z));
         }
     }
-    require(biomes == std::array{true, true, true} && highest >= 35, "Biome range or mountain relief is missing");
+    require(biomes == std::array{true, true, true, true, true, true, true} && highest >= 35, "Biome range or mountain relief is missing");
 }
 
 void validatePersistence(const fs::path& root) {

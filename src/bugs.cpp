@@ -19,7 +19,7 @@ struct NoteDialog {
     std::vector<std::pair<Gdiplus::PointF,std::wstring>> labels;
     bool text=false, drawing=false;
     Gdiplus::RectF preview{20,44,720,340};
-    bool finished=false, saved=false;
+    bool finished=false, saved=false, append=false;
 };
 void paintAnnotations(Gdiplus::Graphics& canvas,const NoteDialog& dialog,Gdiplus::RectF box) {
     auto at=[&](Gdiplus::PointF p){return Gdiplus::PointF(box.X+p.X*box.Width,box.Y+p.Y*box.Height);};
@@ -88,15 +88,16 @@ LRESULT CALLBACK noteProc(HWND window,UINT message,WPARAM w,LPARAM l) {
             if(GetCapture()==window) ReleaseCapture();
         }
     }
-    if(dialog && (message==WM_CLOSE || (message==WM_COMMAND && (LOWORD(w)==IDOK || LOWORD(w)==IDCANCEL)))) {
+    if(dialog && (message==WM_CLOSE || (message==WM_COMMAND && (LOWORD(w)==IDOK || LOWORD(w)==IDCANCEL || LOWORD(w)==107)))) {
         dialog->saved=message==WM_COMMAND && LOWORD(w)==IDOK;
+        dialog->append=message==WM_COMMAND && LOWORD(w)==107;
         dialog->finished=true;
         return 0;
     }
     return DefWindowProcW(window,message,w,l);
 }
 
-std::optional<std::string> askForNote(HWND owner,const std::filesystem::path& screenshot) {
+std::optional<std::string> askForNote(HWND owner,const std::filesystem::path& screenshot,bool& append) {
     const auto instance=GetModuleHandleW(nullptr);
     WNDCLASSW type{};
     type.lpfnWndProc=noteProc;
@@ -140,6 +141,7 @@ std::optional<std::string> askForNote(HWND owner,const std::filesystem::path& sc
     dialog.edit=control(L"EDIT",L"",WS_TABSTOP|WS_VSCROLL|ES_MULTILINE|ES_WANTRETURN|ES_AUTOVSCROLL,
                         20,438,720,91,101,WS_EX_CLIENTEDGE);
     SendMessageW(dialog.edit,EM_SETLIMITTEXT,3500,0);
+    control(L"BUTTON",L"Append to previous",WS_TABSTOP,20,539,150,34,107);
     control(L"BUTTON",L"Save report",WS_TABSTOP|BS_DEFPUSHBUTTON,508,539,110,34,IDOK);
     control(L"BUTTON",L"Skip note",WS_TABSTOP,630,539,110,34,IDCANCEL);
     EnableWindow(owner,FALSE);
@@ -161,6 +163,7 @@ std::optional<std::string> askForNote(HWND owner,const std::filesystem::path& sc
             DispatchMessageW(&message);
         }
     }
+    append=dialog.append;
     std::optional<std::string> note;
     if(dialog.saved) {
         std::wstring value(std::size_t(GetWindowTextLengthW(dialog.edit))+1,L'\0');
@@ -200,6 +203,28 @@ std::string escapeJson(const std::string& value) {
     }
     return result;
 }
+std::filesystem::path previousNote(const std::filesystem::path& root) {
+    namespace fs=std::filesystem;
+    fs::path newest;
+    for(const auto& entry:fs::directory_iterator(root)) {
+        if(!entry.is_directory() || entry.path().filename()<=newest.filename()) continue;
+        const auto id=entry.path().filename().string();
+        if(id.empty() || id.find_first_not_of("0123456789-")!=std::string::npos) continue;
+        std::ifstream report(entry.path()/"report.json");
+        const std::string record((std::istreambuf_iterator<char>(report)),{});
+        const auto key=record.find("\"description\"");
+        if(key==std::string::npos) continue;
+        const auto colon=record.find(':',key+13);
+        if(colon==std::string::npos) continue;
+        const auto start=record.find_first_not_of(" \t\r\n",colon+1);
+        if(start==std::string::npos || record[start]!='"') continue;
+        const auto content=record.find_first_not_of(" \t\r\n",start+1);
+        if(content==std::string::npos || record[content]=='"') continue;
+        newest=entry.path();
+    }
+    return newest;
+}
+
 }
 
 std::string captureBug(const BugContext& context, const std::filesystem::path& root, HWND owner) {
@@ -221,8 +246,18 @@ std::string captureBug(const BugContext& context, const std::filesystem::path& r
         } while (!fs::create_directory(directory));
 
         const bool captured = saveFrame(directory / "screenshot.png", context.width, context.height);
-        const auto note=owner ? askForNote(owner,directory/"screenshot.png") : std::optional<std::string>{"Automated F1 capture"};
+        bool append=false;
+        const auto note=owner ? askForNote(owner,directory/"screenshot.png",append) : std::optional<std::string>{"Automated F1 capture"};
         const bool marked=fs::exists(directory/"annotated.png");
+        const auto parent=append?previousNote(root):fs::path{};
+        if(append && (parent.empty() || !captured)) {
+            fs::remove(directory/"annotated.png");
+            fs::remove(directory/"screenshot.png");
+            fs::remove(directory);
+            const auto message=parent.empty()?L"No earlier F1 report has a note.":L"The screenshot could not be captured.";
+            MessageBoxW(owner,message,L"Could not append screenshot",MB_OK|MB_ICONINFORMATION);
+            return "Screenshot attachment canceled";
+        }
         std::ofstream report(directory / "report.tmp");
         report.imbue(std::locale::classic());
         report << "{\n  \"schema\": 1,\n  \"id\": \"" << id
@@ -238,10 +273,17 @@ std::string captureBug(const BugContext& context, const std::filesystem::path& r
                << ",\n  \"original_screenshot\": " << (captured ? "\"screenshot.png\"" : "null")
                << ",\n  \"annotation\": " << (marked?"\"annotated.png\"":"null")
                << ",\n  \"description\": \"" << escapeJson(note.value_or("")) << "\""
+               << (append ? ",\n  \"appended_to\": \""+parent.filename().string()+"\"" : "")
                << ",\n  \"reproduction\": [],\n  \"investigation\": null,\n  \"fix\": null,\n  \"verification\": null\n}\n";
         report.close();
         if (!report) return "Could not write bug report";
         fs::rename(directory / "report.tmp", directory / "report.json");
+        if(append) {
+            const auto attachments=parent/"attachments";
+            fs::create_directories(attachments);
+            fs::rename(directory,attachments/id);
+            return "Screenshot attached to "+parent.filename().string();
+        }
         return captured ? "Bug " + id + " captured" : "Bug " + id + " saved | PNG failed";
     } catch (const fs::filesystem_error&) {
         return "Could not save bug report";

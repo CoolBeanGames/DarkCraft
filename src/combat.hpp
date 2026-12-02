@@ -7,6 +7,9 @@
 
 namespace darkcraft {
 inline float miningRate(Material target, Item item) {
+    if(target>=Material::sorrowSand && target<=Material::energeniumOre) {
+        if(toolTier(item)<4 || itemTool(item)!=block(target).preferredTool) return 0;
+    }
     const auto tool = itemTool(item);
     const int tier=toolTier(item);
     if (target==Material::obsidian && (tool!=Tool::pick || tier<4)) return 0;
@@ -24,7 +27,7 @@ inline float attackDamage(Item held) {
            (itemTool(held) == Tool::axe ? 3.f + toolTier(held) : 2.f);
 }
 
-enum class Hostile { brine, skeleton, griefer };
+enum class Hostile { brine, skeleton, griefer, wraith };
 inline bool directSun(const World& world,Vec3 p) {
     for(int y=int(std::floor(p.y+1.3));y<maxY;++y)
         if(blocksLight(world.get({int(std::floor(p.x)),y,int(std::floor(p.z))}))) return false;
@@ -54,6 +57,9 @@ struct Combat {
         if(kind==Hostile::skeleton) {respawn=6;spawnSide=2;}
         if(kind==Hostile::griefer) {respawn=26;spawnSide=1;}
     }
+
+    std::optional<Vec3> detour;
+    float detourCooldown=0;
 
     void die() {
         lootReady=kind!=Hostile::griefer || exploded;
@@ -90,6 +96,7 @@ struct Combat {
         playerCooldown = std::max(0.f, playerCooldown - seconds);
         enemyCooldown = std::max(0.f, enemyCooldown - seconds);
         hitFlash = std::max(0.f,hitFlash-seconds);
+        detourCooldown=std::max(0.f,detourCooldown-seconds);
         fired=false;exploded=false;
         if (!world.outdoors()) { enemy.reset(); deathAge=0; return; }
         if(enemy && deathAge>0) {
@@ -146,16 +153,31 @@ struct Combat {
             if(kind==Hostile::skeleton && distance<15 && visible(1)) {
                 fired=true;enemyCooldown=2.4f;
 
-            } else if(kind==Hostile::brine && !immune && distance<1.15 && visible(.8)) {
-                playerHealth=std::max(0.f,playerHealth-10);
+            } else if((kind==Hostile::brine || kind==Hostile::wraith) && !immune && distance<1.15 && visible(.8)) {
+                playerHealth=std::max(0.f,playerHealth-(kind==Hostile::wraith?15:10));
                 const auto length=std::max(distance,.001);
                 playerImpulse={dx/length*6,0,dz/length*6};
                 enemyCooldown=1.f;
             }
         }
         if (distance > (kind==Hostile::skeleton?6.:.65)) {
-            const double speed = seconds * 1.65 / distance;
-            for (const Vec3 delta : {Vec3{dx*speed,0,0}, Vec3{0,0,dz*speed}}) {
+            const Vec3 probe=p+Vec3{dx/distance*.8,0,dz/distance*.8};
+            const bool blocked=!world.safeMobStep(probe);
+            if(detour && std::hypot(detour->x-p.x,detour->z-p.z)<.13) {
+                detour.reset(); detourCooldown=0;
+            }
+            if(blocked && !detour && detourCooldown==0) {
+                detour=world.mobDetour(p,feet);
+                detourCooldown=.3f;
+            }
+            const Vec3 route=detour ? Vec3{detour->x-p.x,0,detour->z-p.z} :
+                                     blocked ? Vec3{} : Vec3{dx,0,dz};
+            const double speed=seconds*1.65/std::max(.001,std::hypot(route.x,route.z));
+            for (const Vec3 delta : {Vec3{route.x*speed,0,0}, Vec3{0,0,route.z*speed}}) {
+                const auto length=std::hypot(delta.x,delta.z);
+                if(length<.00001) continue;
+                const auto ahead=p+delta*float(.46/length);
+                if (!world.safeMobStep(ahead)) {detour.reset();continue;}
                 if (!world.overlaps(p+delta)) p = p+delta;
                 else if (motion.grounded(world,p) && !world.overlaps(p+delta+Vec3{0,1.01,0})) motion.vertical=6.5f;
             }

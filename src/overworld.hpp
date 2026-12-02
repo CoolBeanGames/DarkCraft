@@ -15,7 +15,7 @@ public:
     static constexpr int windowSize = 8;
     static constexpr int horizontalLimit = 1 << 27;
 
-    Overworld(std::filesystem::path root, std::uint32_t seed);
+    Overworld(std::filesystem::path root, std::uint32_t seed, Dimension dimension=Dimension::overworld);
     ~Overworld();
     std::optional<ChunkKey> tick(ChunkKey center, int size = windowSize);
     void flushOne();
@@ -31,6 +31,7 @@ public:
 private:
     std::filesystem::path root_;
     std::uint32_t seed_;
+    Dimension dimension_;
     std::unordered_map<ChunkKey, TerrainColumn, ChunkHash> active_;
     std::unordered_set<ChunkKey, ChunkHash> dirty_, meshChanges_;
     std::mutex mutex_;

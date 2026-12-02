@@ -72,6 +72,7 @@ std::vector<BouncePatch> bakeBounces(const World& world, const std::vector<Light
     int sources = 0;
     for (const auto& light : lights) {
         if (patches.size() >= firstBudget) break;
+        if(lava(light.material) && !sourceFluid(light.material)) continue;
         const auto pos = center(light.cell);
         const auto& def = block(light.material);
         if (!useful(world, pos, def.lightRange + 2 * radius, ox, oz)) continue;

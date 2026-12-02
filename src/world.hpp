@@ -45,7 +45,7 @@ public:
     static constexpr int width = 40, height = 16, depth = 52;
     static constexpr std::uint32_t defaultSeed = 7241;
     explicit World(std::uint32_t seed = defaultSeed);
-    World(std::filesystem::path saveRoot, std::uint32_t seed = defaultSeed);
+    World(std::filesystem::path saveRoot, std::uint32_t seed = defaultSeed,Dimension dimension=Dimension::overworld);
     bool outdoors() const { return bool(overworld_); }
     bool loaded(ChunkKey key) const;
     bool contains(Cell cell) const;
@@ -73,6 +73,9 @@ public:
     float groundDamage(Vec3 feet) const;
     bool waterAt(Vec3 point) const;
     float liquidHeight(Cell cell) const;
+    bool igniteFire(Cell cell);
+    bool safeMobStep(Vec3 feet) const;
+    std::optional<Vec3> mobDetour(Vec3 from,Vec3 goal) const;
     float heatAt(Vec3 feet) const;
     std::vector<Face> exposedFaces() const;
     std::optional<Hit> trace(Vec3 origin, Vec3 direction, float reach, bool lightRay = false, bool throughLiquids = false, bool throughPlants = false) const;

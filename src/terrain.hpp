@@ -38,7 +38,8 @@ constexpr int columnIndex(int localX, int y, int localZ) {
     return ((y - minY) * chunkSize + localZ) * chunkSize + localX;
 }
 
-enum class Biome { desert, plains, forest };
+enum class Biome { desert, plains, forest, ocean, tundra, mountain, iceMountain };
+enum class Dimension { overworld, sorrow };
 struct TerrainColumn {
     std::array<Material, columnCells> blocks{};
     std::unordered_map<int, BlockState> states;
@@ -47,5 +48,6 @@ struct TerrainColumn {
 Biome biomeAt(std::uint32_t seed, int x, int z);
 int surfaceAt(std::uint32_t seed, int x, int z);
 ChunkKey spawnSite(std::uint32_t seed);
-TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key);
+TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key, Dimension dimension=Dimension::overworld);
+int sorrowFloor(std::uint32_t seed,int x,int z);
 }

@@ -1,3 +1,4 @@
+#include "portals.hpp"
 #include "creative.hpp"
 #include "title.hpp"
 #include <windows.h>
@@ -24,6 +25,7 @@
 #include <numeric>
 #include <locale>
 #include <numbers>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -208,6 +210,7 @@ struct Input {
     PausePage pause = PausePage::closed;
     std::optional<POINT> pauseClick;
     GraphicsOptions graphics{DARKCRAFT_BOUNCES + 1, 0};
+    bool realmToggle=false, fullscreenToggle=false;
     bool rightHeld=false, bowRelease=false, forcePlace=false, digRelease=false;
     bool dayTest = false, dead = false, respawnPressed = false, flyToggle = false, creativeToggle=false;
     int catalogPage=0;
@@ -370,6 +373,12 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             return 0;
         }
         break;
+    case WM_SYSKEYDOWN:
+        if(wparam==VK_RETURN && (lparam&(1L<<29)) && !(lparam&(1L<<30))) {
+            input.fullscreenToggle=true;
+            return 0;
+        }
+        break;
     case WM_KEYDOWN:
         if (lparam & (1L << 30)) return 0;
         if (input.dead) {
@@ -387,6 +396,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             pauseBack(window);
             return 0;
         }
+        if(wparam==VK_F6) {input.realmToggle=true;return 0;}
         if (wparam == VK_F3) {
             input.dayTest = !input.dayTest;
             input.daySeconds = 0;
@@ -423,6 +433,26 @@ struct Window {
     HDC dc = nullptr;
     HGLRC context = nullptr;
     unsigned font = 0;
+    bool fullscreen=false;
+    WINDOWPLACEMENT windowed{sizeof(WINDOWPLACEMENT)};
+    void toggleFullscreen() {
+        const bool recapture=input.captured;
+        releaseMouse();
+        if(!fullscreen) {
+            MONITORINFO monitor{sizeof(MONITORINFO)};
+            if(!GetWindowPlacement(handle,&windowed) ||
+               !GetMonitorInfoW(MonitorFromWindow(handle,MONITOR_DEFAULTTONEAREST),&monitor)) return;
+            SetWindowLongW(handle,GWL_STYLE,WS_POPUP|WS_VISIBLE);
+            const auto r=monitor.rcMonitor;
+            SetWindowPos(handle,HWND_TOP,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_FRAMECHANGED);
+        } else {
+            SetWindowLongW(handle,GWL_STYLE,WS_OVERLAPPEDWINDOW|WS_VISIBLE);
+            SetWindowPlacement(handle,&windowed);
+            SetWindowPos(handle,nullptr,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_FRAMECHANGED);
+        }
+        fullscreen=!fullscreen;
+        if(recapture && GetFocus()==handle) captureMouse(handle);
+    }
     ~Window() {
         releaseMouse();
         if (context) {
@@ -484,6 +514,7 @@ double memoryMiB() {
 }
 
 Stack plantLoot(Player& player,Material m,bool decay = false) {
+    if(m==Material::gravel) { player.lootRoll=1664525u*player.lootRoll+1013904223u; if((player.lootRoll>>16)%10==0) return {Item::flint,1}; }
     if(wheatCrop(m)) return m==Material::wheatRipe?Stack{Item::wheat,1}:Stack{Item::seeds,1};
     if (m!=Material::leaves) return {miningYield(m),1};
     player.lootRoll=1664525u*player.lootRoll+1013904223u;
@@ -583,6 +614,7 @@ void blast(World& world,Player& player,Vec3 p) {
         const auto mate=world.bedMate(c);
         if(!world.set(c,Material::air)) continue;
         if(mate) world.set(*mate,Material::air);
+        if(material==Material::obsidian) collapsePortal(world,c);
         if(isDoor(material)) {
             const Cell other{c.x,c.y+(upperDoor(material)?-1:1),c.z};
             if(isDoor(world.get(other)) && upperDoor(world.get(other))!=upperDoor(material)) world.set(other,Material::air);
@@ -620,9 +652,15 @@ bool interact(World& world, SceneRenderer& renderer, Player& player, HWND window
     const int selected=player.inventory.hotbar.selected();
     const auto consume=[&] { if(!player.creative) player.inventory.hotbar.consume(); };
     const auto rebuild=[&] { if(!world.outdoors()) renderer.rebuild(world); };
-    if(kind==Material::tnt && torch(materialOf(held))) {
+    if(held==Item::lighter) {
+        if(ignitePortal(world,cell) || ignitePortal(world,hit->adjacent)) {player.wearTool();rebuild();return true;}
+        if(kind!=Material::tnt && world.igniteFire(hit->adjacent)) {
+            player.wearTool();rebuild();return true;
+        }
+    }
+    if(kind==Material::tnt && (held==Item::lighter || torch(materialOf(held)))) {
         if(player.litTnt.size()<128 && std::ranges::none_of(player.litTnt,[&](const auto& entry){return entry.first==cell;}))
-            player.litTnt.emplace_back(cell,1.75f);
+            {player.litTnt.emplace_back(cell,1.75f);if(held==Item::lighter) player.wearTool();}
         return true;
     }
     if(itemTool(held)==Tool::hoe && (kind==Material::soil || kind==Material::grass) &&
@@ -662,8 +700,8 @@ bool interact(World& world, SceneRenderer& renderer, Player& player, HWND window
         const Cell bottom{cell.x,cell.y-int(upperDoor(kind)),cell.z};
         const Cell top{bottom.x,bottom.y+1,bottom.z};
         const auto oldLower = world.get(bottom), oldUpper = world.get(top);
-        if (isDoor(oldLower) && !upperDoor(oldLower)) world.set(bottom,opening ? Material::doorOpen : Material::door);
-        if (upperDoor(oldUpper)) world.set(top,opening ? Material::doorUpperOpen : Material::doorUpper);
+        if (isDoor(oldLower) && !upperDoor(oldLower)) world.set(bottom,doorPart(acrossDoor(oldLower),false,opening));
+        if (upperDoor(oldUpper)) world.set(top,doorPart(acrossDoor(oldUpper),true,opening));
         if (!opening && world.overlaps(player.feet)) {
             world.set(bottom,oldLower);
             world.set(top,oldUpper);
@@ -731,7 +769,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
     const auto held = player.inventory.hotbar.selectedStack();
     if (dig) {
         const auto target = world.get(hit->block);
-        if (liquid(target) || target==Material::fire) {player.mining.reset(); return;}
+        if (liquid(target) || target==Material::fire || portalBlock(target)) {player.mining.reset(); return;}
         const float rate = (player.creative || target==Material::wildGrass ? 10000.f : .75f * miningRate(target, held.item)) * (world.waterAt(player.eye()) ? .5f : 1.f);
         if (rate <= 0) { player.mining.reset(); notice = target==Material::coalOre || target==Material::copperOre || target==Material::ironOre ?
             "Requires a stone pick" : "Requires an iron pick"; return; }
@@ -755,6 +793,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
         const auto mate=world.bedMate(hit->block);
         if (player.mining->damage>=required && world.set(hit->block,Material::air)) {
             player.mining.reset();
+            if(target==Material::obsidian) collapsePortal(world,hit->block);
             player.wearTool();
             const auto c = hit->block;
             if (mate) world.set(*mate,Material::air);
@@ -819,11 +858,16 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
         return;
     }
     const Cell upper{cell.x,cell.y+1,cell.z};
-    if (material == Material::air || material==Material::fire || (!plug && previous != Material::air && !water(previous) && previous!=Material::wildGrass)) return;
+    if (material == Material::air || material==Material::fire || portalBlock(material) || (!plug && previous != Material::air && !water(previous) && previous!=Material::wildGrass)) return;
     if (material == Material::door && (world.get(upper) != Material::air ||
         !solid(world.get({cell.x,cell.y-1,cell.z})))) return;
-    if (!world.set(cell,material)) return;
-    const bool addedUpper = material == Material::door && world.set(upper,Material::doorUpper);
+    const auto wall=[&](int dx,int dz) { return int(solid(world.get({cell.x+dx,cell.y,cell.z+dz})))+
+        int(solid(world.get({upper.x+dx,upper.y,upper.z+dz}))); };
+    const int alongX=material==Material::door ? wall(1,0)+wall(-1,0) : 0;
+    const int alongZ=material==Material::door ? wall(0,1)+wall(0,-1) : 0;
+    const bool across=alongZ>alongX || (alongZ==alongX && std::abs(player.direction().x)>std::abs(player.direction().z));
+    if (!world.set(cell,material==Material::door?doorPart(across,false,false):material)) return;
+    const bool addedUpper = material == Material::door && world.set(upper,doorPart(across,true,false));
     if (world.overlaps(player.feet) || (material == Material::door && !addedUpper)) {
         world.set(cell, previous);
         if (addedUpper) world.set(upper,Material::air);
@@ -1621,6 +1665,89 @@ bool canClearBlock() {
     return player.feet.z > 9.f && player.feet.y >= 2.f;
 }
 
+struct PortalLink { Portal overworld,sorrow; };
+std::vector<PortalLink> loadLinks(const std::filesystem::path& path) {
+    std::ifstream in(path);
+    std::vector<PortalLink> links;
+    std::string line;
+    while(std::getline(in,line)) {
+        if(line.find_first_not_of(" \t\r")==std::string::npos) continue;
+        PortalLink entry;
+        std::istringstream row(line);
+        if(!(row>>entry.overworld.base.x>>entry.overworld.base.y>>entry.overworld.base.z>>entry.overworld.alongX
+               >>entry.sorrow.base.x>>entry.sorrow.base.y>>entry.sorrow.base.z>>entry.sorrow.alongX))
+            throw std::runtime_error("Invalid Sorrow portal registry.");
+        if((row>>std::ws).peek()!=EOF) {
+            if(!(row>>entry.overworld.width>>entry.overworld.height>>entry.sorrow.width>>entry.sorrow.height))
+                throw std::runtime_error("Invalid Sorrow portal dimensions.");
+            if((row>>std::ws).peek()!=EOF &&
+               (!(row>>entry.overworld.flat>>entry.sorrow.flat) || (row>>std::ws).peek()!=EOF))
+                throw std::runtime_error("Invalid Sorrow portal plane.");
+        }
+        const auto valid=[](Portal p) {
+            return std::abs(double(p.base.x))<Overworld::horizontalLimit-8 &&
+                   std::abs(double(p.base.z))<Overworld::horizontalLimit-8 &&
+                   p.width>=4 && p.height>=4 && std::max(p.width,p.height)>=5 &&
+                   double(p.base.x)+(p.alongX || p.flat ? p.width : 0)<=Overworld::horizontalLimit &&
+                   double(p.base.z)+(p.flat ? p.height : !p.alongX ? p.width : 0)<=Overworld::horizontalLimit &&
+                   p.base.y>=minY && p.base.y+double(p.flat?1:p.height)<=maxY;
+        };
+        if(!valid(entry.overworld) || !valid(entry.sorrow) || links.size()>=16384)
+            throw std::runtime_error("Invalid Sorrow portal registry.");
+        links.push_back(entry);
+    }
+
+    return links;
+}
+void saveLinks(const std::filesystem::path& path,const std::vector<PortalLink>& links) {
+    auto temp=path;temp+=".tmp";
+    std::ofstream out(temp);
+    const auto write=[&](Portal p){out<<p.base.x<<' '<<p.base.y<<' '<<p.base.z<<' '<<p.alongX<<' ';};
+    for(const auto& entry:links) {write(entry.overworld);write(entry.sorrow);out<<entry.overworld.width<<' '<<entry.overworld.height<<' '<<entry.sorrow.width<<' '<<entry.sorrow.height<<' '<<entry.overworld.flat<<' '<<entry.sorrow.flat<<'\n';}
+    out.close();
+    if(!out) throw std::runtime_error("Could not save Sorrow portal links.");
+    std::filesystem::rename(temp,path);
+}
+std::filesystem::path realmRoot(const std::filesystem::path& root,Dimension dimension) {
+    return dimension==Dimension::sorrow?root/"sorrow":root;
+}
+Vec3 portalExit(Portal p) {
+    const auto e=p.flat?p.cell(1,0,1):p.cell(1,1,1);
+    return {e.x+.5,double(e.y),e.z+.5};
+}
+bool loadArrival(World& world,Vec3 feet) {
+    const auto x=int(std::floor(feet.x)),z=int(std::floor(feet.z));
+    const auto deadline=Clock::now()+std::chrono::seconds(5);
+    do {
+        world.stream(feet);
+        bool ready=true;
+        const auto low=chunkAt(x-5,z-5), high=chunkAt(x+5,z+5);
+        for(int cz=low.z;cz<=high.z;++cz) for(int cx=low.x;cx<=high.x;++cx)
+            ready &= world.loaded({cx,cz});
+        if(ready) return true;
+        Sleep(1);
+    } while(Clock::now()<deadline);
+    return false;
+}
+std::vector<Vec3> oceanFish(const World& world,Vec3 feet,float seconds) {
+    std::vector<Vec3> result;
+    if(!world.outdoors() || feet.y>15 || feet.y<-30) return result;
+    const auto center=chunkAt(int(std::floor(feet.x)),int(std::floor(feet.z)));
+    for(int dz=-2;dz<=2;++dz) for(int dx=-2;dx<=2;++dx) {
+        const ChunkKey chunk{center.x+dx,center.z+dz};
+        if(!world.loaded(chunk)) continue;
+        const auto hash=ChunkHash{}(chunk);
+        if(hash%3==0) continue;
+        const double x=chunk.x*chunkSize+4+std::sin(seconds*.7+hash%43)*2.6;
+        const double z=chunk.z*chunkSize+4+std::cos(seconds*.7+hash%43)*2.6;
+        const double y=-1.4-double(hash%6)*.40+std::sin(seconds*.45+hash%23)*.29;
+        if(world.waterAt({x,y,z}) && world.waterAt({x,y-.8,z}) &&
+           world.get({int(std::floor(x)),0,int(std::floor(z))})==Material::waterSource)
+            result.push_back({x,y,z});
+    }
+    return result;
+}
+
 int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, const std::filesystem::path& output,
         const std::optional<WorldChoice>& choice = std::nullopt) {
     input = {};
@@ -1637,7 +1764,15 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             choice->path;
         saveLock.emplace(root);
     }
-    auto worldStorage = interior ? std::make_unique<World>() : std::make_unique<World>(root,seed);
+    Dimension dimension=Dimension::overworld;
+    if(!interior && !benchmark) {
+        std::ifstream marker(root/"realm.txt");
+        int tag=0;
+        if(marker>>tag && tag==1) dimension=Dimension::sorrow;
+    }
+    auto currentRoot=realmRoot(root,dimension);
+    auto links=(!interior&&!benchmark)?loadLinks(root/"portals.txt"):std::vector<PortalLink>{};
+    auto worldStorage=interior?std::make_unique<World>():std::make_unique<World>(currentRoot,seed,dimension);
     auto& world = *worldStorage;
     Player player;
     const auto site=benchmark ? ChunkKey{} : spawnSite(seed);
@@ -1704,12 +1839,14 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         if (!benchmark) player.inventory.hotbar.restore(4,{Item::bucket,1});
     }
     if (world.outdoors() && !benchmark) {
-        loadPlayer(root, player);
+        loadPlayer(currentRoot, player);
         for(const auto& [cell,station]:player.stations)
             if(station.kind==Material::hopper) world.setHopperOutlet(cell,station.direction);
         input.dead=player.health<=0;
         if(input.dead) player.deathSpilled=spillPlayer(player);
     }
+    if(dimension==Dimension::sorrow) player.combat=Combat(Hostile::wraith);
+    Vec3 realmRespawn=dimension==Dimension::overworld?spawn:player.feet;
     std::optional<GameAudio> audio;
     if (!benchmark) { audio.emplace(gameAssets()/"audio"); gameAudio=&*audio; }
     struct ClearAudio { ~ClearAudio() {gameAudio=nullptr;} } clearAudio;
@@ -1724,9 +1861,110 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
 
     const auto closeSession = [&](SessionExit target) {
         world.flush();
-        if (world.outdoors() && !benchmark) savePlayer(root, player);
+        if (world.outdoors() && !benchmark) savePlayer(currentRoot, player);
         if (!benchmark) saveGraphics();
         return benchmark ? 2 : (target==SessionExit::title ? backToTitle : 0);
+    };
+    float portalWait=0,portalCooldown=0;
+    auto changeRealm=[&](std::optional<Portal> origin)->bool {
+        const auto next=dimension==Dimension::overworld?Dimension::sorrow:Dimension::overworld;
+        const auto nextRoot=realmRoot(root,next);
+        auto destination=std::make_unique<World>(nextRoot,seed,next);
+        const auto start=origin?origin->base:Cell{int(std::floor(player.feet.x)),int(std::floor(player.feet.y)),int(std::floor(player.feet.z))};
+        const auto coordinate=[&](int n) {
+            constexpr double boundary=Overworld::horizontalLimit-32.;
+            return int(std::floor(std::clamp(next==Dimension::sorrow?n/8.:n*8.,-boundary,boundary)));
+        };
+        const int x=coordinate(start.x),z=coordinate(start.z);
+        const auto ground=next==Dimension::sorrow?sorrowFloor(seed,x,z):surfaceAt(seed,x,z);
+        Portal target{{x,std::max(2,ground+1),z},origin?origin->alongX:true};
+        bool linked=false;
+        auto matching=links.end();
+        if(origin) {
+            matching=std::ranges::find_if(links,[&](const auto& link){
+                return (dimension==Dimension::sorrow?link.sorrow:link.overworld)==*origin;
+            });
+            if(matching!=links.end()) {
+                target=next==Dimension::sorrow?matching->sorrow:matching->overworld;
+                linked=true;
+            }
+        }
+        if(origin && !linked) {
+            const auto destinationAvailable=[&](Portal candidate) {
+                return std::ranges::none_of(links,[&](const auto& link) {
+                    const auto p=next==Dimension::sorrow?link.sorrow:link.overworld;
+                    return std::abs(p.base.x-candidate.base.x)<7 && std::abs(p.base.z-candidate.base.z)<7;
+                });
+            };
+            bool found=destinationAvailable(target);
+            for(int radius=1;!found && radius<=6;++radius)
+                for(int dz=-radius;!found && dz<=radius;++dz)
+                    for(int dx=-radius;!found && dx<=radius;++dx) {
+                        if(std::max(std::abs(dx),std::abs(dz))!=radius) continue;
+                        const auto tx=x+dx*8,tz=z+dz*8;
+                        const int y=next==Dimension::sorrow?sorrowFloor(seed,tx,tz):surfaceAt(seed,tx,tz);
+                        const Portal candidate{{tx,std::max(2,y+1),tz},target.alongX};
+                        if(destinationAvailable(candidate)) {target=candidate;found=true;}
+                    }
+            if(!found) {notice="No space for a separate sister portal";return false;}
+        }
+        auto arrival=portalExit(target);
+        if(!loadArrival(*destination,arrival)) {notice="Destination is still loading";return false;}
+        Player stored;
+        const auto selected=input.selected;
+        const auto flashlight=input.flashlight;
+        loadPlayer(nextRoot,stored);
+        input.selected=selected;
+        input.flashlight=flashlight;
+        if(origin && (!linked || !portalFrame(*destination,target,true))) {
+            buildSisterPortal(*destination,target);
+            if(!linked) {
+                if(links.size()>=16384) {notice="Portal registry is full";return false;}
+                links.push_back(next==Dimension::sorrow?PortalLink{*origin,target}:PortalLink{target,*origin});
+            }
+            destination->flush();
+            saveLinks(root/"portals.txt",links);
+        } else if(!origin) {
+            for(int y=int(arrival.y);y<maxY-2;++y) {
+                arrival.y=y;
+                if(!destination->overlaps(arrival) && !destination->waterAt(arrival) &&
+                   destination->heatAt(arrival)==0 && destination->overlaps(arrival+Vec3{0,-.10,0})) break;
+            }
+            if(destination->overlaps(arrival) || !destination->overlaps(arrival+Vec3{0,-.10,0})) {
+                arrival=portalExit(target);
+                destination->set({int(arrival.x),int(arrival.y)-1,int(arrival.z)},Material::obsidian);
+                destination->set({int(arrival.x),int(arrival.y),int(arrival.z)},Material::air);
+                destination->set({int(arrival.x),int(arrival.y)+1,int(arrival.z)},Material::air);
+            }
+        }
+        if(input.inventoryOpen) toggleInventory(window.handle);
+        world.flush();
+        savePlayer(currentRoot,player);
+        world=std::move(*destination);
+        renderer.resetWorld();
+        currentRoot=nextRoot;
+        dimension=next;
+        player.feet=arrival;
+        realmRespawn=next==Dimension::overworld?spawn:arrival;
+        player.verticalSpeed=0;player.airborne=false;player.flying=false;player.knockback={};
+        player.mining.reset();player.bowCharge=0;player.arrows.clear();player.litTnt.clear();
+        player.combat=Combat(dimension==Dimension::sorrow?Hostile::wraith:Hostile::brine);
+        player.skeleton=Combat(Hostile::skeleton);player.griefer=Combat(Hostile::griefer);
+        player.livestock=Livestock{};
+        player.station=std::move(stored.station);
+        player.stations=std::move(stored.stations);
+        player.drops=std::move(stored.drops);
+        player.bedSpawn=stored.bedSpawn;
+        for(const auto& [cell,station]:player.stations)
+            if(station.kind==Material::hopper) world.setHopperOutlet(cell,station.direction);
+        savePlayer(currentRoot,player);
+        const auto temp=root/"realm.tmp";
+        {std::ofstream out(temp);out<<int(dimension)<<'\n';out.close();
+         if(!out) throw std::runtime_error("Could not save the active realm.");}
+        std::filesystem::rename(temp,root/"realm.txt");
+        portalCooldown=3;portalWait=0;
+        notice=dimension==Dimension::sorrow?"The Sorrow":"Overworld";
+        return true;
     };
     for (;;) {
         MSG message{};
@@ -1735,6 +1973,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+        if(std::exchange(input.fullscreenToggle,false) && !benchmark) window.toggleFullscreen();
         RECT bounds{};
         GetClientRect(window.handle, &bounds);
         const int width = bounds.right, height = bounds.bottom;
@@ -1755,7 +1994,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         const float elapsed = std::chrono::duration<float>(now - prior).count();
         prior = now;
         if (input.dayTest && input.pause == PausePage::closed) input.daySeconds += std::min(elapsed, .1f);
-        const float daylight = input.dayTest
+        const float daylight = dimension==Dimension::overworld && input.dayTest
             ? std::clamp(std::cos(input.daySeconds * (.0314159f)) * 1.45f + .12f, 0.f, 1.f) : 0.f;
         if (!benchmark || frame >= 60) {
             frameMs += (elapsed * 1000.f - frameMs) * .07f;
@@ -1860,7 +2099,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             }
 
             const auto beforeAnimals=player.livestock.animals;
-            player.livestock.tick(world,player.feet,std::min(elapsed,.1f),player.drops);
+            if(dimension==Dimension::overworld) player.livestock.tick(world,player.feet,std::min(elapsed,.1f),player.drops);
             for(std::size_t i=0;i<beforeAnimals.size();++i) {
                 const auto before=beforeAnimals[i].feet;
                 const auto& animal=player.livestock.animals[i];
@@ -1885,14 +2124,14 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                 if((fuse-=elapsed)<=0) detonations.push_back(cell);
             std::erase_if(player.litTnt,[](const auto& entry){return entry.second<=0;});
             for(const auto c:detonations) if(world.get(c)==Material::tnt) {
-                world.set(c,Material::air);blast(world,player,{c.x+.5,double(c.y),c.z+.5});
+                world.set(c,Material::air);blast(world,player,{c.x+.5,double(c.y),c.z+.5});play(Sound::boom);
                 play(Sound::poof);
                 if(!world.outdoors()) renderer.rebuild(world);
             }
             const auto priorEnemy=player.combat.enemy;
             const auto priorDeath=player.combat.deathAge;
             for(auto* actor:{&player.combat,&player.skeleton,&player.griefer}) {
-                actor->tick(world,player.feet,daylight>.12f,std::min(elapsed,.1f),player.health,player.creative);
+                actor->tick(world,player.feet,dimension==Dimension::overworld && daylight>.12f,std::min(elapsed,.1f),player.health,player.creative);
                 if(!actor->enemy) continue;
                 if(actor->fired) {
                     const auto from=*actor->enemy+Vec3{0,1.15,0};
@@ -1903,9 +2142,9 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                     fireArrow(player,from+aim*.46f,aim,22,true);
                     play(Sound::swing);
                 }
-                if(actor->exploded) {blast(world,player,*actor->enemy);play(Sound::poof);}
+                if(actor->exploded) {blast(world,player,*actor->enemy);play(Sound::boom);}
                 if(actor->lootReady && player.drops.hasRoom()) {
-                    const auto item=actor->kind==Hostile::brine?Item::brineStone:
+                    const auto item=(actor->kind==Hostile::brine || actor->kind==Hostile::wraith)?Item::brineStone:
                         actor->kind==Hostile::skeleton?Item::bone:Item::gunpowder;
                     player.drops.scatter({item,1},*actor->enemy+Vec3{0,.22,0},0);
                     actor->lootReady=false;
@@ -1972,8 +2211,21 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                 saveElapsed = 0;
             }
         }
+        if(!benchmark && world.outdoors() && !input.dead && input.pause==PausePage::closed) {
+            portalCooldown=std::max(0.f,portalCooldown-elapsed);
+            const Cell body{int(std::floor(player.feet.x)),int(std::floor(player.feet.y+.4)),int(std::floor(player.feet.z))};
+            const Cell feet{body.x,int(std::floor(player.feet.y)),body.z};
+            const auto portal=portalBlock(world.get(feet))?findPortal(world,feet,true):
+                              portalBlock(world.get(body))?findPortal(world,body,true):std::nullopt;
+            portalWait=portal?portalWait+std::min(elapsed,.1f):0.f;
+            const bool travel=portal && (portal->flat || portalWait>=.85f) && portalCooldown<=0;
+            if(std::exchange(input.realmToggle,false) || travel) {
+                changeRealm(travel?portal:std::nullopt);
+                prior=Clock::now();
+            }
+        }
         if (input.dead && std::exchange(input.respawnPressed,false)) {
-            player.feet = player.bedSpawn.value_or(world.outdoors() ? spawn
+            player.feet = player.bedSpawn.value_or(world.outdoors() ? realmRespawn
                                                                     : Vec3{20.5,1,7.5});
             player.health = 100;
             player.airborne = player.flying = player.sleeping = false;
@@ -1987,6 +2239,42 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             input.dead = false;
             input.selected = 0;
             if (GetFocus()==window.handle) captureMouse(window.handle);
+        }
+        const bool realmBench=benchmark && !interior;
+        if(realmBench && frame==1145) {
+            std::optional<ChunkKey> shore;
+            for(int z=-1024;z<=1024 && !shore;z+=32)
+                for(int x=-1024;x<=1024;x+=32)
+                    if(surfaceAt(seed,x,z)<-8) {shore=ChunkKey{x,z};break;}
+            if(!shore) throw std::runtime_error("Ocean fixture found no deep water.");
+            {
+                player.feet={shore->x+.5,-4,shore->z+.5};
+                player.yaw=25;player.pitch=2;
+                if(!loadArrival(world,player.feet)) throw std::runtime_error("Ocean fixtures did not load.");
+                if(world.get({shore->x,seaLevel,shore->z})!=Material::waterSource)
+                    throw std::runtime_error("Ocean did not fill to world level zero.");
+            }
+        }
+        if(realmBench && frame==1176) {
+            Portal source{{0,54,0},true,5,6,true};
+            bool found=false;
+            for(int z=-24;z<=24 && !found;z+=4) for(int x=-24;x<=24;++x)
+                if(sorrowFloor(seed,x,z)<-2) {source.base.x=x*8;source.base.z=z*8;found=true;break;}
+            if(!loadArrival(world,portalExit(source))) throw std::runtime_error("Portal fixtures did not load.");
+            buildSisterPortal(world,source);
+            const auto activeSource=findPortal(world,source.cell(2,2),true);
+            if(activeSource!=source || !changeRealm(activeSource) || dimension!=Dimension::sorrow ||
+               links.back().overworld!=source || !portalFrame(world,links.back().sorrow,true))
+                throw std::runtime_error("Overworld portal did not link to the Sorrow.");
+            player.yaw=180;player.pitch=-8;input.flashlight=true;
+        }
+        if(realmBench && frame==1192) {
+            const auto source=links.back().overworld;
+            if(!changeRealm(links.back().sorrow) || dimension!=Dimension::overworld ||
+                !portalFrame(world,source,true) ||
+                std::abs(player.feet.x-portalExit(source).x)>.01 ||
+                std::abs(player.feet.z-portalExit(source).z)>.01)
+                throw std::runtime_error("Sorrow portal did not return to its linked frame.");
         }
         const bool systemsCapture=benchmark && !interior && frame==953;
         if(systemsCapture) {
@@ -2125,18 +2413,23 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             player.feet={-3.7,47.98,3.5};player.yaw=90;player.pitch=-6;
             player.combat.enemy.reset();
         }
-        constexpr const char* biomes[]{"DESERT", "PLAINS", "FOREST"};
+        constexpr const char* biomes[]{"DESERT","PLAINS","FOREST","OCEAN","TUNDRA","MOUNTAIN","ICE MOUNTAIN"};
         const int playerX = int(std::floor(player.feet.x)), playerZ = int(std::floor(player.feet.z));
-        const char* location = interior ? "ARCHIVE" : biomes[int(biomeAt(seed, playerX, playerZ))];
+        const char* location = interior ? "ARCHIVE" : dimension==Dimension::sorrow ? "THE SORROW" : biomes[int(biomeAt(seed, playerX, playerZ))];
         if (!interior && !world.loaded(chunkAt(playerX, playerZ))) location = "LOADING";
         char title[120], diagnostics[180];
         std::snprintf(title, sizeof(title), "DARKCRAFT   %s   %.0f FPS   %.2f ms", GraphicsOptions::lightingNames[input.graphics.lighting], fps, frameMs);
         std::snprintf(diagnostics, sizeof(diagnostics), "WORKING SET %.0f MiB   CHUNKS %zu   %s   SEED %u   XYZ %.1f %.1f %.1f",
                       ram, world.activeCount(), location, seed, player.feet.x, player.feet.y, player.feet.z);
         WorldEffects effects;
+        if(dimension==Dimension::overworld) effects.fish=oceanFish(world,player.feet,std::chrono::duration<float>(now-started).count());
         effects.underwater=world.waterAt(player.eye());
         effects.creative=player.creative;
         effects.enemyDeath=player.combat.deathAge;
+        if(dimension==Dimension::sorrow && player.combat.enemy) {
+            effects.hostiles[2]=HostileVisual{*player.combat.enemy,Hostile::wraith,player.combat.deathAge,
+                player.combat.hitFlash>0,player.combat.gait,player.combat.stride};
+        }
         effects.enemyGait=player.combat.gait;
         effects.enemyStride=player.combat.stride;
         if(const auto chicken=player.livestock.animals[2].feet) {
@@ -2177,7 +2470,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         }
         renderer.draw(player.eye(), player.yaw, player.pitch, width, height, window.font,
                       title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight && daylight == 0 && !dayCapture && !distantCapture, player.inventory, player.health,
-                      player.drops, std::fmod(std::chrono::duration<float>(now - started).count(), 72.f), input.inventoryOpen, cursor.x, cursor.y, input.graphics, input.pause, (dayCapture || systemsCapture || effectsCapture || underwaterCapture || deathCapture) ? 1.f : daylight, input.dayTest, side, player.swing / .26f, player.combat.enemy, player.combat.hitFlash > 0, input.dead,
+                      player.drops, std::fmod(std::chrono::duration<float>(now - started).count(), 72.f), input.inventoryOpen, cursor.x, cursor.y, input.graphics, input.pause, (dayCapture || systemsCapture || effectsCapture || underwaterCapture || deathCapture) ? 1.f : daylight, input.dayTest, side, player.swing / .26f, dimension==Dimension::sorrow?std::nullopt:player.combat.enemy, player.combat.hitFlash > 0, input.dead,
                       player.livestock.animals, player.bowCharge,player.sleeping,effects);
 
         if(systemsCapture) {
@@ -2196,6 +2489,10 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             captureFailed|=!saveFrame(output/(frame==958?"mob-fallen.png":"mob-smoke.png"),width,height);
             player.combat=Combat();
         }
+        if(realmBench && frame==1145 && world.waterAt(player.eye()))
+            captureFailed|=!saveFrame(output/"ocean.png",width,height);
+        if(realmBench && frame==1188 && dimension==Dimension::sorrow)
+            captureFailed|=!saveFrame(output/"sorrow.png",width,height);
         if (graphicsCapture) {
             captureFailed |= !saveFrame(output / "graphics.png",width,height);
             input.pause = PausePage::closed;
@@ -2244,7 +2541,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                 releaseMouse();
                 if(gameAudio) gameAudio->pause(true);
             }
-            notice = captureBug({player.feet, player.yaw, player.pitch, fps, frameMs, width, height, choice ? choice->path.filename().string() : (interior ? "first-playable" : "overworld-7241"), seed}, root, benchmark?nullptr:window.handle);
+            notice = captureBug({player.feet, player.yaw, player.pitch, fps, frameMs, width, height, choice ? choice->path.filename().string()+(dimension==Dimension::sorrow?"/sorrow":"") : (interior ? "first-playable" : "overworld-7241"), seed}, root, benchmark?nullptr:window.handle);
             if(!benchmark) prior=Clock::now();
             if (benchmark) captureFailed |= !notice.ends_with(" captured");
         }

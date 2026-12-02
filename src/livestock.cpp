@@ -61,7 +61,8 @@ void Livestock::tick(const World& world,Vec3 player,float dt,DropField& drops) {
             if(animal.lightHeading) heading=*animal.lightHeading;
             const Vec3 walk{std::sin(heading)*dt*.78,0,std::cos(heading)*dt*.78};
             const auto next=p+walk;
-            if(!world.overlaps(next)) {p=next;animal.yaw=heading*57.29578f;}
+            const Vec3 ahead=p+Vec3{.46*std::sin(heading),0,.46*std::cos(heading)};
+            if(world.safeMobStep(ahead) && !world.overlaps(next)) {p=next;animal.yaw=heading*57.29578f;}
         }
         const auto moved=std::hypot(p.x-before.x,p.z-before.z);
         animal.gait+=float(moved*13);

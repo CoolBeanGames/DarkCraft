@@ -163,7 +163,7 @@ float World::liquidHeight(Cell cell) const {
     const auto material=get(cell);
     if(!liquid(material)) return 0;
     if(liquid(get(offset(cell,{0,1,0})))) return 1;
-    return fluidStrength(material)*.1f;
+    return material==Material::waterMelt75?.75f:fluidStrength(material)*.1f;
 }
 bool World::waterAt(Vec3 point) const {
     const Cell c{int(std::floor(point.x)),int(std::floor(point.y)),int(std::floor(point.z))};
@@ -178,12 +178,60 @@ float World::heatAt(Vec3 feet) const {
     return 0;
 }
 
+bool World::igniteFire(Cell cell) {
+    const auto below=get(offset(cell,{0,-1,0}));
+    if(get(cell)!=Material::air || !solid(below) || below==Material::burningCoal) return false;
+    return set(cell,Material::fire);
+}
+
+bool World::safeMobStep(Vec3 feet) const {
+    // Check the body and the first two cells below it before stepping off an edge.
+    auto cell=Cell{int(std::floor(feet.x)),int(std::floor(feet.y)),int(std::floor(feet.z))};
+    if(lava(get(cell))) return false;
+    cell.y=int(std::floor(feet.y-.08));
+    for(int depth=0;depth<2;++depth,--cell.y) {
+        const auto m=get(cell);
+        if(lava(m)) return false;
+        if(solid(m)) return true;
+    }
+    return true;
+}
+
+std::optional<Vec3> World::mobDetour(Vec3 from,Vec3 goal) const {
+    // Search a few steps on the current floor. The caller keeps the first waypoint.
+    constexpr int radius=4, span=2*radius+1;
+    struct Node { int x,z; Vec3 first; };
+    std::array<Node,span*span> queue{};
+    std::array<bool,span*span> seen{};
+    const auto index=[](int x,int z){return (z+radius)*span+x+radius;};
+    int count=1;
+    seen[index(0,0)]=true;
+    const auto distance=[&](Vec3 p) {return std::hypot(goal.x-p.x,goal.z-p.z);};
+    double best=distance(from)-.45;
+    std::optional<Vec3> result;
+    for(int i=0;i<count;++i) {
+        const auto [x,z,first]=queue[i];
+        for(const auto d:{Cell{1,0,0},Cell{-1,0,0},Cell{0,0,1},Cell{0,0,-1}}) {
+            const int nx=x+d.x,nz=z+d.z;
+            if(std::abs(nx)>radius || std::abs(nz)>radius || seen[index(nx,nz)]) continue;
+            seen[index(nx,nz)]=true;
+            const Vec3 p{std::floor(from.x)+.5+nx,from.y,std::floor(from.z)+.5+nz};
+            if(!safeMobStep(p) || overlaps(p) || !overlaps(p+Vec3{0,-.12,0})) continue;
+            const auto step=i==0?p:first;
+            queue[count++]={nx,nz,step};
+            const double remaining=distance(p);
+            if(remaining<best) {best=remaining;result=step;}
+        }
+    }
+    return result;
+}
+
 bool World::simulateFluid() {
     struct Change { Cell cell; Material material; FlowClaims claims; };
     std::vector<Change> changes;
     const auto limit=std::min<std::size_t>(384,flow_.pending.size());
     auto inbound=[&](Cell c,Material m) {
-        if(sourceFluid(m)) { FlowClaims source{};source[0]={c,10};return source; }
+        if(sourceFluid(m)) { FlowClaims source{};source[0]={c,20};return source; }
         const auto it=claims_.find(c);
         return it!=claims_.end()?it->second:FlowClaims{};
     };
@@ -206,8 +254,22 @@ bool World::simulateFluid() {
         const auto c=flow_.pop();
         if(!contains(c)||(outdoors()&&!loaded(chunkAt(c.x,c.z)))) continue;
         const auto here=get(c);
-        bool wet=false;
-        for(const auto d:neighbors) wet |= water(get(offset(c,d)));
+        bool wet=false, hot=false;
+        for(const auto d:neighbors) {
+            const auto adjacent=get(offset(c,d));
+            wet |= water(adjacent);
+            hot |= lava(adjacent);
+        }
+        if(hot && (here==Material::sand || here==Material::wetSand || here==Material::sorrowSand)) {
+            changes.push_back({c,Material::glass,{}});
+            continue;
+        }
+        if(hot && (here==Material::snow || here==Material::ice)) {
+            FlowClaims melt{};
+            melt[0]={c,std::uint8_t(here==Material::snow?2:15)};
+            changes.push_back({c,here==Material::snow?Material::water1:Material::waterMelt75,melt});
+            continue;
+        }
         if (wet && here==Material::sand) { changes.push_back({c,Material::wetSand,{}});continue; }
         if (wet && lava(here)) {
             changes.push_back({c,here==Material::lavaSource?Material::obsidian:Material::cobblestone,{}});
@@ -221,7 +283,7 @@ bool World::simulateFluid() {
         if(liquid(above) && (!liquid(here)||sameFluid(above,here))) {
             auto& group=lava(above)?lavaClaims:waterClaims;
             for(auto donor:inbound(aboveCell,above)) if(donor.strength) {
-                donor.strength=10;
+                donor.strength=20;
                 add(group,donor);
                 vertical=true;
                 break;
@@ -236,7 +298,7 @@ bool World::simulateFluid() {
             auto& group=lava(neighbor)?lavaClaims:waterClaims;
             const auto donors=inbound(n,neighbor);
             const int upstream=total(donors);
-            const int downstream=std::min(upstream,10)-3;
+            const int downstream=std::min(upstream,20)-6;
             if(downstream<=0) continue;
             int prefix=0;
             for(auto donor:donors) {
@@ -247,14 +309,15 @@ bool World::simulateFluid() {
             }
         }
         const int rawWater=total(waterClaims);
-        if(rawWater>=14 && (solid(get(offset(c,{0,-1,0}))) || get(offset(c,{0,-1,0}))==Material::waterSource)) {
+        if(rawWater>=28 && (solid(get(offset(c,{0,-1,0}))) || get(offset(c,{0,-1,0}))==Material::waterSource)) {
             changes.push_back({c,Material::waterSource,{}});
             continue;
         }
-        const int blues=std::min(rawWater,10),reds=std::min(total(lavaClaims),10);
+        const int blues=std::min(rawWater,20),reds=std::min(total(lavaClaims),20);
         const bool red=reds>blues;
         const int strength=red?reds:blues;
-        const auto result=strength?Material(int(red?Material::lavaSource:Material::waterSource)+strength):Material::air;
+        const auto result=!red && strength==15?Material::waterMelt75:
+            strength?Material(int(red?Material::lavaSource:Material::waterSource)+(strength+1)/2):Material::air;
         const auto chosen=red?lavaClaims:waterClaims;
         if ((result!=here && (liquid(result)||liquid(here))) ||
             (liquid(result)&&inbound(c,here)!=chosen)) changes.push_back({c,result,chosen});

@@ -42,7 +42,7 @@ bool cave(std::uint32_t seed, int x, int y, int z, int surface) {
     if (y <= minY + 4 || (std::abs(x) < 12 && std::abs(z) < 12 && y > surface - 6)) return false;
     const float a = noise3(seed + 71, x, y, z, 18) - .5f;
     const float b = noise3(seed + 97, x, y, z, 21) - .5f;
-    const float threshold = y > surface - 3 ? .007f : .013f;
+    const float threshold = y > surface - 3 ? .00525f : .00975f;
     return a * a + b * b < threshold;
 }
 // Grow small connected clusters within the column until its seeded quota is met.
@@ -109,10 +109,34 @@ void depositRareOres(TerrainColumn& column,std::uint32_t seed,ChunkKey key) {
 }
 }
 
+static float continent(std::uint32_t seed,int x,int z) {
+    return noise(seed+7103,x,z,360)*.76f+noise(seed+7177,x,z,105)*.24f;
+}
+static float openSea(std::uint32_t seed,int x,int z) {
+    const float shore=std::clamp((float(std::max(std::abs(x),std::abs(z)))-48.f)/128.f,0.f,1.f);
+    return shore*std::clamp((.47f-continent(seed,x,z))*95.f,0.f,29.f);
+}
 Biome biomeAt(std::uint32_t seed, int x, int z) {
     const float climate = noise(seed + 133, x, z, 104);
+    if(openSea(seed,x,z)>10) return Biome::ocean;
+    const auto ridge=noise(seed+61,x,z,144);
+    const bool cold=std::max(std::abs(x),std::abs(z))>75 && noise(seed+2103,x,z,230)>.63f;
+    if(ridge>.86f && std::max(std::abs(x),std::abs(z))>25) return cold?Biome::iceMountain:Biome::mountain;
+    if(cold) return Biome::tundra;
     if (climate < .35f) return Biome::desert;
     return climate > .60f ? Biome::forest : Biome::plains;
+}
+
+static float islandHeight(std::uint32_t seed,int x,int z) {
+    constexpr int spacing=156;
+    const auto gx=floorDiv(x,spacing), gz=floorDiv(z,spacing);
+    const auto key=hash(seed+7447,gx,0,gz);
+    if(key%3==0) return -34.f;
+    const int cx=gx*spacing+50+int((key>>8)%55);
+    const int cz=gz*spacing+50+int((key>>16)%55);
+    const float distance=std::hypot(float(x-cx),float(z-cz));
+    const float radius=20.f+float((key>>24)%24);
+    return (1.f-distance/radius)*16.f-2.f;
 }
 
 int surfaceAt(std::uint32_t seed, int x, int z) {
@@ -122,9 +146,10 @@ int surfaceAt(std::uint32_t seed, int x, int z) {
     const float ridge = std::max(0.f, noise(seed + 61, x, z, 144) - .73f);
     const float hills = biomeAt(seed, x, z) == Biome::desert ? .65f : .34f;
     const float normal = 4.f + rolling * 7.f + (detail * 11.f + grain * 4.f) * hills
-        + ridge * ridge * (1050.f + detail * 240.f);
+        + ridge * ridge * (1050.f + detail * 240.f)-openSea(seed,x,z);
+    const float raised=openSea(seed,x,z)>12?std::max(normal,islandHeight(seed,x,z)):normal;
     const float spawnBlend = std::clamp((float(std::max(std::abs(x), std::abs(z))) - 1.f) / 12.f, 0.f, 1.f);
-    return std::clamp(int(std::round(seed==7241 ? std::lerp(7.f, normal, spawnBlend) : normal)), 1, 108);
+    return std::clamp(int(std::round(seed==7241 ? std::lerp(7.f, raised, spawnBlend) : raised)), -34, 108);
 }
 
 ChunkKey spawnSite(std::uint32_t seed) {
@@ -145,7 +170,48 @@ ChunkKey spawnSite(std::uint32_t seed) {
     return result;
 }
 
-TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key) {
+int sorrowFloor(std::uint32_t seed,int x,int z) {
+    const auto n=noise(seed+8201,x,z,95)*.78f+noise(seed+8231,x,z,24)*.22f;
+    return int(std::round((n-.47f)*65.f));
+}
+static TerrainColumn generateSorrow(std::uint32_t seed,ChunkKey key) {
+    TerrainColumn column;
+    const int ox=key.x*chunkSize, oz=key.z*chunkSize;
+    for(int z=0;z<chunkSize;++z) for(int x=0;x<chunkSize;++x) {
+        const int wx=ox+x,wz=oz+z;
+        const int floor=sorrowFloor(seed,wx,wz);
+        const int ceiling=52+int(noise(seed+8311,wx,wz,122)*44);
+        for(int y=minY;y<=floor;++y) {
+            auto material=Material::sorrowStone;
+            if(y==floor && floor>=seaLevel) material=floor<3?Material::sorrowSand:Material::sorrowDirt;
+            else if(y>minY+3 && y<floor-2) {
+                const auto roll=hash(seed+8351,wx,y,wz)%1009;
+                if(roll<15) material=Material::crystalOre;
+                else if(roll<24 && y<7) material=Material::uraniumOre;
+                else if(roll<29 && y<-10) material=Material::energeniumOre;
+            }
+            column.blocks[columnIndex(x,y,z)]=material;
+        }
+        for(int y=floor+1;y<=seaLevel;++y) column.blocks[columnIndex(x,y,z)]=Material::lavaSource;
+        for(int y=ceiling;y<maxY;++y) column.blocks[columnIndex(x,y,z)]=Material::sorrowStone;
+    }
+    for(int rz=oz-2;rz<oz+chunkSize+2;++rz) for(int rx=ox-2;rx<ox+chunkSize+2;++rx) {
+        const int floor=sorrowFloor(seed,rx,rz);
+        if(floor<5 || hash(seed+8441,rx,0,rz)%85!=0) continue;
+        const auto plant=[&](int x,int y,int z,Material m) {
+            if(x<ox || z<oz || x>=ox+chunkSize || z>=oz+chunkSize) return;
+            auto& value=column.blocks[columnIndex(x-ox,y,z-oz)];
+            if(value==Material::air || (value==Material::sorrowLeaves && m==Material::sorrowTimber)) value=m;
+        };
+        for(int y=1;y<=6;++y) plant(rx,floor+y,rz,Material::sorrowTimber);
+        for(int y=4;y<=7;++y) for(int dz=-2;dz<=2;++dz) for(int dx=-2;dx<=2;++dx)
+            if(std::abs(dx)+std::abs(dz)<= (y==7?1:3)) plant(rx+dx,floor+y,rz+dz,Material::sorrowLeaves);
+    }
+    return column;
+}
+
+TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key,Dimension dimension) {
+    if(dimension==Dimension::sorrow) return generateSorrow(seed,key);
     TerrainColumn column;
     const int ox = key.x * chunkSize, oz = key.z * chunkSize;
     for (int z = 0; z < chunkSize; ++z) {
@@ -157,10 +223,14 @@ TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key) {
             const float gravelCover = noise(seed + 277, wx, wz, 9);
             for (int y = minY; y <= surface; ++y) {
                 // Thin surface layers can settle once support is removed.
-                if (cave(seed, wx, y, wz, surface)) continue;
+                if (surface>=seaLevel && cave(seed, wx, y, wz, surface)) continue;
                 Material material = Material::stone;
                 if (y > surface - topsoil) {
-                    if (biome == Biome::desert) material = Material::sand;
+                    if(surface<seaLevel) material=Material::sand;
+                    else if(y==surface && (biome==Biome::tundra || biome==Biome::iceMountain))
+                        material=hash(seed+9401,wx,0,wz)%(biome==Biome::iceMountain?5:11)==0?Material::ice:Material::snow;
+                    else if(y==surface && biome==Biome::mountain) material=Material::stone;
+                    else if (biome == Biome::desert) material = Material::sand;
                     else if (gravelCover > .84f && y >= surface - 1) material = Material::gravel;
                     else material = y == surface ? Material::grass : Material::soil;
                 } else if (y > minY + 4) {
@@ -171,6 +241,8 @@ TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key) {
                 }
                 column.blocks[columnIndex(x, y, z)] = material;
             }
+            for(int y=surface+1;y<=seaLevel;++y)
+                column.blocks[columnIndex(x,y,z)]=Material::waterSource;
         }
     }
 
@@ -187,7 +259,7 @@ TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key) {
     if(std::max(std::abs(ox),std::abs(oz))>=48) {
         const int x=int(spring>>6)%chunkSize,z=int(spring>>11)%chunkSize;
         const int wx=ox+x,wz=oz+z, surface=surfaceAt(seed,wx,wz);
-        if(spring%53==0)
+        if(spring%53==0 && surface>seaLevel)
             column.blocks[columnIndex(x,surface+1,z)]=Material::waterSource;
         if(spring%97==1) {
             const int candidate=-40+int((spring>>17)%28);
@@ -214,8 +286,8 @@ TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key) {
             const auto biome = biomeAt(seed, rx, rz);
             const auto h = hash(seed + 167, rx, 0, rz);
             const bool landmark = seed==7241 && rx == -3 && rz == 6;
-            if (!landmark && (biome == Biome::desert || h % (biome == Biome::forest ? 34 : 250) != 0)) continue;
-            const int base = surfaceAt(seed, rx, rz);
+            const int base=surfaceAt(seed,rx,rz);
+            if (!landmark && (base<2 || (biome!=Biome::plains && biome!=Biome::forest) || h % (biome == Biome::forest ? 34 : 250) != 0)) continue;
             if (cave(seed, rx, base, rz, base)) continue;
             const int shape = landmark ? 0 : int((h >> 12) % 3);
             const int trunk = (shape == 1 ? 6 : 4) + int((h >> 19) % 2);

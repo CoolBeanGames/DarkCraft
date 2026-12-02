@@ -57,6 +57,14 @@ Stack recipe(const std::array<Stack, 9>& grid, int side) {
     for (const auto& rule : recipes)
         if (match(grid, side, rule.pattern, rule.ingredient)) return rule.output;
     using enum Material;
+    int flint=0, iron=0, occupied=0;
+    for(int i=0;i<side*side;++i) if(grid[i].count) {
+        ++occupied;
+        flint+=grid[i].item==Item::flint;
+        iron+=grid[i].item==Item::ironIngot;
+    }
+    if(occupied==2 && flint==1 && iron==1) return {Item::lighter,1};
+    if(match(grid,side,{"A","A","s"},Item::crystal,Item::stick)) return {Item::crystalSword,1};
     if(match(grid,side,{"A"},Item::bone)) return {Item::boneMeal,3};
     if(match(grid,side,{"AAA","AAA","sss"},Item::gunpowder,Item(gravel))) return {tnt,1};
     if (match(grid,side,{"AsA","AsA"},wood)) return {fence,3};
@@ -120,6 +128,8 @@ int fuelUses(Item item) {
     return 0;
 }
 Stack smelt(Item item) {
+    if(item==Item::uranium) return {Item::uraniumIngot,1};
+    if(item>=Item::rawEnergenium && item<=Item::enrichedEnergenium) return {Item(unsigned(item)+1),1};
     if (item>=Item::rawCopper && item<=Item::rawDiamond)
         return {Item(unsigned(Item::copperIngot)+unsigned(item)-unsigned(Item::rawCopper)),1};
     if (item==Item(Material::wetSand)) return {Material::sand,1};

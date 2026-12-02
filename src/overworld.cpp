@@ -30,8 +30,8 @@ bool wanted(ChunkKey key, ChunkKey first, int size) {
 }
 }
 
-Overworld::Overworld(std::filesystem::path root, std::uint32_t seed)
-    : root_(std::move(root)), seed_(seed) {
+Overworld::Overworld(std::filesystem::path root, std::uint32_t seed,Dimension dimension)
+    : root_(std::move(root)), seed_(seed), dimension_(dimension) {
     std::filesystem::create_directories(root_);
     worker_ = std::thread(&Overworld::run, this);
 }
@@ -52,7 +52,12 @@ std::filesystem::path Overworld::pathFor(ChunkKey key) const {
 TerrainColumn Overworld::loadOrGenerate(ChunkKey key) const {
     const auto path = pathFor(key);
     if (!std::filesystem::exists(path)) {
-        auto column = generateColumn(seed_, key);
+        auto column = generateColumn(seed_, key,dimension_);
+        for(int i=0;i<columnCells;++i)
+            if(block(column.blocks[i]).emission>0 &&
+               (dimension_==Dimension::overworld || column.blocks[i]!=Material::lavaSource ||
+                 (i>=columnIndex(0,0,0) && i<columnIndex(0,1,0) && i%23==0)))
+                column.lights.insert(i);
         write(key, column);
         return column;
     }
@@ -70,7 +75,9 @@ TerrainColumn Overworld::loadOrGenerate(ChunkKey key) const {
         if (!in || std::ranges::any_of(result.blocks, [](Material id) { return id >= Material::count; }))
             throw std::runtime_error("Invalid block data");
         for (int i = 0; i < columnCells; ++i)
-            if (block(result.blocks[i]).emission > 0) result.lights.insert(i);
+            if (block(result.blocks[i]).emission > 0 &&
+                (dimension_==Dimension::overworld || result.blocks[i]!=Material::lavaSource || (i>=columnIndex(0,0,0) && i<columnIndex(0,1,0) && i%23==0)))
+                result.lights.insert(i);
         const auto count = read(in);
         if (count > columnCells) throw std::runtime_error("Invalid block state count");
         for (std::uint32_t i = 0; i < count; ++i) {

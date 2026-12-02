@@ -11,7 +11,8 @@
 namespace darkcraft {
 struct HostileVisual { Vec3 position; Hostile kind; float death; bool flash; float gait=0,stride=0; };
 struct WorldEffects {
-    std::array<std::optional<HostileVisual>,2> hostiles;
+    std::vector<Vec3> fish;
+    std::array<std::optional<HostileVisual>,3> hostiles;
     std::vector<std::pair<Vec3,Vec3>> arrows;
     bool underwater=false,creative=false;
     float enemyDeath=0, enemyGait=0, enemyStride=0, chickenLight=.10f;
@@ -27,6 +28,7 @@ public:
     void setLighting(const World& world, int mode);
     void loadEntityTextures(const std::filesystem::path& directory);
     void rebuild(const World& world);
+    void resetWorld();
     void update(const World& world, Vec3 eye, std::unordered_set<ChunkKey, ChunkHash> dirty);
     void draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
               const char* overlay, const char* status, bool detailed, bool flashlight, const Inventory& inventory, float health,

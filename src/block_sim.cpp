@@ -93,7 +93,19 @@ void World::scheduleColumn(ChunkKey key) {
                 const Cell cell{ox + x, y, oz + z};
                 if (material==Material::leaves||material==Material::sapling||wheatCrop(material)||torch(material)) flora_.add(cell);
                 if(material==Material::tilledSoil) hydration_.add(cell);
-                if (liquid(material)||material==Material::fire||material==Material::burningCoal)
+                if(sourceFluid(material)) {
+                    bool boundary=false;
+                    for(const auto d:neighbors) {
+                        if(d.y>0) continue;
+                        const Cell other{cell.x+d.x,cell.y+d.y,cell.z+d.z};
+                        if(!contains(other) || !loaded(chunkAt(other.x,other.z))) continue;
+                        const auto neighbor=get(other);
+                        if((!solid(neighbor) && neighbor!=material) || (lava(material)&&(flammable(neighbor)||neighbor==Material::snow||neighbor==Material::ice||neighbor==Material::sand||neighbor==Material::wetSand||neighbor==Material::sorrowSand))) {
+                            boundary=true;break;
+                        }
+                    }
+                    if(boundary) scheduleEnvironment(cell,material);
+                } else if(liquid(material)||material==Material::fire||material==Material::burningCoal)
                     scheduleEnvironment(cell,material);
                 if(falls(material) && gravityTarget(*this,cell)) gravity_.add(cell);
                 if((x==0 || x==chunkSize-1 || z==0 || z==chunkSize-1) && material==Material::air)

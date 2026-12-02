@@ -28,7 +28,7 @@ GameAudio::Sample GameAudio::load(const std::filesystem::path& path) {
 
 GameAudio::GameAudio(const std::filesystem::path& assets) {
     constexpr const char* names[]{"dirt","gravel","stone","wood","pickup","player-hurt","mob-hurt","swing",
-        "tool-break","footstep","mob","chest-open","chest-close","furnace","drone","sheep","monster-growl","step-dirt","step-grass","step-gravel","step-stone","step-wood","step-water","monster-poof","griefer-hiss"};
+        "tool-break","footstep","mob","chest-open","chest-close","furnace","drone","sheep","monster-growl","step-dirt","step-grass","step-gravel","step-stone","step-wood","step-water","monster-poof","griefer-hiss","blast"};
     static_assert(std::size(names)==unsigned(Sound::count));
     for (unsigned i=0;i<samples_.size();++i) samples_[i]=load(assets/(std::string(names[i])+".wav"));
     if (FAILED(XAudio2Create(&engine_))) return;

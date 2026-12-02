@@ -125,6 +125,13 @@ void createTexture(unsigned texture, int material) {
                 } else if((side==2||side==4) && x>11 && x<21 && y>12 && y<20)
                     tone*=.24f;
                 else tone*=.82f+.15f*std::sin(x*.30f+y*.42f);
+            } else if(m==Material::sorrowTimber) {
+                tone*=.72f+.27f*std::sin(x*2.1f+y*.13f);
+            } else if(m>=Material::crystalOre && m<=Material::energeniumOre) {
+                if(((x/4*19+y/4*31+x/8*y/8)%13)>=4) color=tint(Material::sorrowStone);
+                else tone*=1.35f;
+            } else if(portalBlock(m)) {
+                tone=.64f+.29f*std::sin((x+y)*.42f+std::sin(y*.55f)*2);
             } else if(m==Material::tnt) {
                 if(side==2 || side==3) color={.46f,.13f,.09f};
                 else if(y>=12 && y<=19) color={.83f,.69f,.46f};
@@ -601,6 +608,14 @@ void SceneRenderer::setLighting(const World& world, int mode) {
     else for (const auto& entry : meshes_) pending_.insert(entry.first);
 }
 
+void SceneRenderer::resetWorld() {
+    release(mesh_);
+    mesh_={};
+    for(const auto& [key,mesh]:meshes_) release(mesh);
+    meshes_.clear();
+    pending_.clear();
+}
+
 void SceneRenderer::rebuild(const World& world) {
     initTextures();
     if (world.outdoors()) return;
@@ -657,7 +672,7 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
             if (side==2) mesh.plants.push_back(face);
             continue;
         }
-        if (!lava(material) && (liquid(material)||material==Material::glass||material==Material::pane)) {
+        if (!lava(material) && (liquid(material)||material==Material::glass||material==Material::pane||material==Material::ice||portalBlock(material))) {
             clearFaces[int(material)].push_back(face);
             continue;
         }
@@ -726,11 +741,22 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
             if(side==2) boxes[0].z1=.5f;
         } else if (isDoor(material)) {
             boxes[0]=openDoor(material) ? Box{0,0,0,.13f,1,1}:Box{0,0,.44f,1,1,.57f};
+            if(acrossDoor(material)) {
+                std::swap(boxes[0].x0,boxes[0].z0);
+                std::swap(boxes[0].x1,boxes[0].z1);
+            }
         } else if(material==Material::ladder) {
             boxes[0]={.13f,0,.92f,.21f,1,.98f};
             boxes[1]={.79f,0,.92f,.87f,1,.98f};
             segments=2;
             for(int i=0;i<4;++i) boxes[segments++]={.21f,.09f+i*.25f,.92f,.79f,.17f+i*.25f,.98f};
+        }
+        else if(material==Material::sorrowPortalFloor) {
+            boxes[0]={0,.42f,0,1,.58f,1};
+        } else if(material==Material::sorrowPortal) {
+            // Keep the plane visible for frames aligned on either axis.
+            boxes[0]={.42f,0,0,.58f,1,1};
+            boxes[1]={0,0,.42f,1,1,.58f};segments=2;
         }
         else if(material==Material::pane) boxes[0]={0,0,.46f,1,1,.54f};
         else if(bedPart(material)) boxes[0]={0,0,0,1,.5f,1};
@@ -822,7 +848,7 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
             glBindTexture(GL_TEXTURE_2D,textures_[key]);
             clearTint.fill(liquid(Material(key))?Color{.48f,.62f,.8f}:Color{.78f,.83f,.86f});
             glBegin(GL_TRIANGLES);
-            for(const auto& face:clearFaces[key]) emit(face,clearTint,false,liquid(Material(key))?.56f:.25f);
+            for(const auto& face:clearFaces[key]) emit(face,clearTint,false,portalBlock(Material(key))?.73f:liquid(Material(key))?.56f:.25f);
             glEnd();
         }
         glDisable(GL_TEXTURE_2D);
@@ -1018,7 +1044,7 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
             }
             const auto body=[&](float w,float h,float d,float x,float y,float z) {
                 const auto tint=kind==Hostile::skeleton?Color{1.f,1.f,.89f}:
-                    kind==Hostile::griefer?Color{.67f,.83f,.37f}:Color{.86f,.86f,.86f};
+                    kind==Hostile::griefer?Color{.67f,.83f,.37f}:kind==Hostile::wraith?Color{.92f,.31f,.49f}:Color{.86f,.86f,.86f};
                 dropBox(w,h,d,x,y,z,hitFlash?Color{1,1,1}:tint,hitFlash);
             };
             body(.52f,.82f,.32f,0,.8f,0);
@@ -1095,6 +1121,14 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
             glVertex3d(point.x-referenceX,point.y,point.z-referenceZ);
         }
         glEnd();glLineWidth(1);
+    }
+    for(const auto f:effects.fish) {
+        glPushMatrix();
+        glTranslatef(float(f.x-referenceX),float(f.y),float(f.z-referenceZ));
+        glRotatef(seconds*45.f+float(f.x*13),0,1,0);
+        dropBox(.18f,.17f,.44f,0,0,0,{.52f,.76f,.82f},true);
+        dropBox(.12f,.21f,.08f,0,0,-.25f,{.26f,.49f,.57f},true);
+        glPopMatrix();
     }
     auto plants=[&](const Mesh& mesh) {
         for(const auto& face:mesh.plants) {

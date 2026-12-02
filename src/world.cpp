@@ -30,8 +30,8 @@ int World::localIndex(Cell c, ChunkKey key) {
     return columnIndex(c.x - key.x * chunkSize, c.y, c.z - key.z * chunkSize);
 }
 
-World::World(std::filesystem::path saveRoot, std::uint32_t seed)
-    : overworld_(std::make_unique<Overworld>(std::move(saveRoot), seed)) {}
+World::World(std::filesystem::path saveRoot, std::uint32_t seed,Dimension dimension)
+    : overworld_(std::make_unique<Overworld>(std::move(saveRoot), seed,dimension)) {}
 
 bool World::loaded(ChunkKey key) const { return overworld_ && overworld_->column(key); }
 std::size_t World::activeCount() const { return overworld_ ? overworld_->activeCount() : 1; }
@@ -343,9 +343,7 @@ std::vector<LightSource> World::lightsNear(ChunkKey key) const {
     std::vector<LightSource> result;
     if (!overworld_) {
         for (const auto& [cell, material] : lights_) result.push_back({cell, material});
-        return result;
-    }
-    for (int dz = -lightChunkReach; dz <= lightChunkReach; ++dz) {
+    } else for (int dz = -lightChunkReach; dz <= lightChunkReach; ++dz) {
         for (int dx = -lightChunkReach; dx <= lightChunkReach; ++dx) {
             const ChunkKey neighbor{key.x + dx, key.z + dz};
             const auto* column = overworld_->column(neighbor);
@@ -357,6 +355,11 @@ std::vector<LightSource> World::lightsNear(ChunkKey key) const {
             }
         }
     }
+    std::ranges::sort(result,[](const LightSource& a,const LightSource& b) {
+        if(a.cell.y!=b.cell.y) return a.cell.y<b.cell.y;
+        if(a.cell.z!=b.cell.z) return a.cell.z<b.cell.z;
+        return a.cell.x<b.cell.x;
+    });
     return result;
 }
 

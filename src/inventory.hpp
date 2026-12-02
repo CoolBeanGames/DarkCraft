@@ -17,7 +17,8 @@ enum class Item : unsigned {
     rawCopper=160,rawIron,rawGold,rawSapphire,rawDiamond,
     copperIngot,ironIngot,goldIngot,sapphire,diamond,
     seeds,sheepMeat,cowMeat,leather,rope,bow,arrow,bucket,waterBucket,lavaBucket,bone,rawChicken,egg,gunpowder,brineStone,boneMeal,wheat,
-    metalTools=192, metalArmor=224, leatherArmor=250
+    flint=187, lighter, crystal, uranium, uraniumIngot,
+    metalTools=192, rawEnergenium=217, activatedEnergenium, enrichedEnergenium, energeniumIngot, crystalSword, metalArmor=224, leatherArmor=250
 };
 static_assert(unsigned(Material::count) <= unsigned(Item::pick));
 constexpr Material materialOf(Item item) {
@@ -28,6 +29,7 @@ constexpr bool craftedArmor(Item item) { return (unsigned(item)>=224 && unsigned
                                                    (unsigned(item)>=250 && unsigned(item)<255); }
 constexpr bool validItem(Item item) {
     return materialOf(item) != Material::air || (item >= Item::pick && item <= Item::stick) || (item >= Item::woodPick && item <= Item::stoneSword) || (item>=Item::rawCopper && item<=Item::wheat) ||
+           (item>=Item::flint && item<=Item::uraniumIngot) || (item>=Item::rawEnergenium && item<=Item::crystalSword) ||
            metalTool(item) || craftedArmor(item);
 }
 constexpr std::string_view itemName(Item item) {
@@ -54,6 +56,16 @@ constexpr std::string_view itemName(Item item) {
     if (craftedArmor(item)) return unsigned(item)>=250 ? armor[5][unsigned(item)-250] :
         armor[(unsigned(item)-224)/5][(unsigned(item)-224)%5];
     switch (item) {
+    case Item::flint: return "Flint";
+    case Item::lighter: return "Lighter";
+    case Item::crystal: return "Crystal";
+    case Item::uranium: return "Raw uranium";
+    case Item::uraniumIngot: return "Uranium ingot";
+    case Item::rawEnergenium: return "Energenium";
+    case Item::activatedEnergenium: return "Activated energenium";
+    case Item::enrichedEnergenium: return "Enriched energenium";
+    case Item::energeniumIngot: return "Energenium ingot";
+    case Item::crystalSword: return "Crystal sword";
     case Item::charcoal: return "Charcoal";
     case Item::stick: return "Stick";
     case Item::woodPick: return "Wood pick";
@@ -76,12 +88,17 @@ constexpr std::string_view itemName(Item item) {
     }
 }
 constexpr Item miningYield(Material material) {
+    if (acrossDoor(material)) return Item(Material::door);
     if (bedPart(material)) return Item(Material::bed);
     if (material==Material::fire) return Item(Material::air);
     if (torch(material)) return Item(permanentTorch(material) ? Material::eternalTorch : Material::ember);
     if (material>=Material::copperOre && material<=Material::diamondOre)
         return Item(unsigned(Item::rawCopper)+unsigned(material)-unsigned(Material::copperOre));
     switch (material) {
+    case Material::crystalOre: return Item::crystal;
+    case Material::uraniumOre: return Item::uranium;
+    case Material::energeniumOre: return Item::rawEnergenium;
+    case Material::sorrowPortal: case Material::sorrowPortalFloor: return Item::empty;
     case Material::burningCoal: return Item(Material::coalBlock);
     case Material::wildGrass: return Item::seeds;
     case Material::stone: return Item(Material::cobblestone);
@@ -100,11 +117,12 @@ constexpr Tool itemTool(Item item) {
     case Item::woodAxe: case Item::stoneAxe: return Tool::axe;
     case Item::woodShovel: case Item::stoneShovel: return Tool::shovel;
     case Item::woodHoe: case Item::stoneHoe: return Tool::hoe;
-    case Item::woodSword: case Item::stoneSword: return Tool::sword;
+    case Item::woodSword: case Item::stoneSword: case Item::crystalSword: return Tool::sword;
     default: return Tool::hand;
     }
 }
 constexpr int toolTier(Item item) {
+    if(item==Item::crystalSword) return 6;
     if (metalTool(item)) return 3 + int((unsigned(item)-192)/5);
     if (item == Item::pick || (item >= Item::stoneAxe && item <= Item::stoneSword)) return 2;
     return itemTool(item) != Tool::hand ? 1 : 0;
@@ -121,10 +139,14 @@ struct Stack {
     constexpr bool operator==(const Stack&) const = default;
 };
 constexpr unsigned stackLimit(Item item) {
+    if((item>=Item::flint && item<=Item::uraniumIngot && item!=Item::lighter) ||
+       (item>=Item::rawEnergenium && item<=Item::energeniumIngot)) return 64;
+    if(item==Item::lighter || item==Item::crystalSword) return 1;
     return materialOf(item) == Material::air && !(item >= Item::coal && item <= Item::stick)
         && !(item>=Item::rawCopper && item<=Item::rope) && item!=Item::arrow && !(item>=Item::bone&&item<=Item::wheat) ? 1u : 64u;
 }
 constexpr unsigned durability(Item item) {
+    if(item==Item::lighter) return 64;
     return itemTool(item)==Tool::hand ? 0u : toolTier(item)==1 ? 60u : toolTier(item)==2 ? 132u : 240u+60u*toolTier(item);
 }
 constexpr bool validStack(Stack stack) {
