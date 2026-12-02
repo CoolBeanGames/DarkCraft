@@ -4,7 +4,9 @@ Development host is Windows 11 Pro 10.0.26100, Ryzen 5 2600, 16 GiB RAM, GTX 166
 
 | Release source | Workload | Average FPS | p50 / p95 / p99 | Working set |
 | --- | --- | ---: | --- | ---: |
-| 74b1bbb | 1080p render-only, no flashlight | 1675 | 0.55 / 0.79 / 0.90 ms | 96 MiB |
-| 995866d | 1080p render-only, flashlight on | 1584 | 0.59 / 0.87 / 1.01 ms | 96 MiB |
+| 74b1bbb | Archive, no flashlight | 1675 | 0.55 / 0.79 / 0.90 ms | 96 MiB |
+| 995866d | Archive, flashlight on | 1584 | 0.59 / 0.87 / 1.01 ms | 96 MiB |
+| 787947b | Archive with hotbar, flashlight on | 1460 | 0.67 / 0.82 / 0.99 ms | 97 MiB |
+| 787947b | Overworld, 64 resident columns, flashlight on | 1032 | 0.95 / 1.10 / 1.32 ms | 106 MiB |
 
-Both runs used seed 7241 and 540 timed frames across four fixed camera presets, after warmup and before PNG capture. Swap interval was requested at zero. These measurements cover the finite prototype with no world streaming, active physics or recording. Future runs should track traversal, torch edits, dense structures, storm collapse, combat and capture overhead independently.
+Runs used seed 7241, 1920 × 1080 and 540 timed frames across four fixed camera presets after warmup and before PNG capture. Swap interval was requested at zero. The overworld render sample starts after the first resident window is filled. The headless overworld test separately covers chunk generation, travel, eviction, reload and corruption handling. The game does not yet report frame-time percentiles during cold streaming. Keep future recording, structural workloads and continuous traversal as separate measurements.

@@ -1,7 +1,9 @@
 # Current handoff
 
-The first playable Windows build is available from source revision `995866d`. Build and controls are in the root README. The demo features deterministic masonry, an archive, cyan deposits, editing, torch blocks, a short blackout range and an F-toggle flashlight. Automated checks exercise one-block jump clearance and consecutive F1 captures. The latest local evidence is under `dev/reports/2026-12-02-playtest/`.
+Playable Windows source is `787947b`. Launch `out/playable/Release/DarkCraft.exe` for the streamed overworld. `--interior` opens the archive. Controls and Windows save location are in the root README. The block catalog and ten-slot hotbar were pushed before overworld work as `9d303ab`.
 
-F1 writes PNG and JSON under `dev/bugs/`. Check that queue at session start. Both cases from the Dec 2 feedback, block clearance and distant darkness, were addressed. The flashlight is a temporary camera control until equipment exists.
+World, inventory and streaming CTests passed. The overworld and archive graphics runs passed. The overworld graphics run verifies mining, stack depletion, number and wheel dispatch, player checkpoint replacement, jumping and F1 captures. The streaming test verified a four-column lead, a 64-column cap, edits and sparse state after eviction and process restart, and safe rejection of a corrupt save.
 
-Next priority is F2 recording. See [the isolated encoder prompt](PARALLEL.md) and the [architecture blueprint](BLUEPRINT.md). After tooling, prototype structural separation. The current scene is finite, edits are temporary, and light propagation, streaming, persistent worlds and full survival are planned. The Acer performance target is still unverified.
+Check `dev/bugs/` at session start. No user reports were present during this work. Evidence is local under `dev/reports/streamed-overworld/`.
+
+The reference Acer remains untested. Water generation, tool items, structural stress solving and F2 recording are pending. Copy-ready prompts for the isolated encoder and structural prototype are in [PARALLEL.md](PARALLEL.md).
