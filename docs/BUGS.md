@@ -64,3 +64,19 @@ Developer fixes are in 0c79585. F1 annotation selection is in 50e1f82. Existing 
 - 1796237713843-0 — Craftable TNT with a torch-triggered in-game fuse.
 - 1796237741618-0 — Screenshot corroborates the doorway culling report.
 - 1796237747454-0 — Neighboring terrain faces render correctly around doors.
+
+
+## Sorrow playtest reports
+
+| Report | Change | Developer status |
+| --- | --- | --- |
+| 1796239789492-0 | Lighter fires require solid support and cannot be stacked. | Fixed |
+| 1796239825942-0 | The saved frame is 5 × 6 outside. Rectangle detection handles that size and flat frames. | Fixed |
+| 1796239981989-0, 1796240013234-0, 1796240022958-0 | Same-camera images show changes in cave illumination. Reflection source order is deterministic and flowing lava is excluded from reflection selection. | Mitigated, exact cave still needs retest |
+| 1796240206035-0, 1796240231311-0 | Door resolves its axis from jambs or player facing and retains it when toggled. | Fixed for new placement |
+| 1796240236096-0 | Append to previous preserves screenshots and annotations under the latest report with a description. | Fixed |
+| 1796240309087-0 | Griefer detonations and TNT play a dedicated low boom. | Fixed, sound balance needs playtest |
+| 1796240336137-0 | Lava melts snow to 10% water and ice to 75% water. | Fixed |
+| 1796240362330-0 | Lava converts adjacent sand into glass. | Fixed |
+| 1796240469918-0 | Hostiles search for short dry detours and livestock check ahead for lava. | Fixed for local routes |
+| 1796240504668-0 | Reduced the cave carving threshold by 25% in newly generated columns. | Fixed |

@@ -106,4 +106,19 @@ Griefers hold still while charging and cancel their fuse and hiss when the playe
 
 A leaf depth prepass selects only the nearest exterior foliage surface, followed by one translucent blend. Adjacent door faces and hopper outlet mesh shapes use the canonical orientation data without culling nearby solid surfaces. Placement rays skip decorative plants. Solid blocks can displace water and beds test alternate supported directions.
 
+
+## Oceans, realms and portal frames
+
+Fresh Overworld columns include ocean basins and separated seeded islands. The ocean is filled with source voxels through Y 0 and has a grass-free floor. Tundra and ice mountains use snow and ice, and caves use 75% of the previous noise acceptance threshold. Existing saved columns keep their shape. The ocean fish are lightweight visual actors derived from deep source-water columns near the camera.
+
+A Sorrow save uses the same seed and an independent chunk store under the selected world's sorrow directory. Lava oceans fill to Y 0. Sorrow stone encloses the cavern, with a continuous bed at Y -64 and roof through Y 127. Dimension switches flush the outgoing world, preserve shared player inventory and health, reload realm-local stations and drops, and reset mesh and actor state. The active realm and portal registry persist at the world root.
+
+src/portals.hpp resolves rectangular obsidian frames on any of the three coordinate planes in loaded terrain. The hollow opening is at least 2 × 3, in either orientation. Width, height and plane are persisted in the portal registry. Legacy records default to an upright 4 × 5 outer frame. Sister portals use the 1:8 Overworld-to-Sorrow horizontal scale, and the reciprocal link preserves the original entrance. Falling through a flat portal triggers transit without the upright dwell. F6 performs debug travel without building a portal. Alt+Enter toggles borderless fullscreen.
+
+Lighter ignition needs solid support for ordinary fire. Larger portal frames can consume fire already inside when they activate. Direct lava contact melts snow to 10% water and ice to 75% water, and turns sand into glass. Fluid claims use 5% units internally, while existing saved voxel IDs continue to represent their original levels. Hostile movement checks for lava ahead, searches up to four cells from the actor for a dry detour, and stops when no route can make progress. Livestock check ahead before taking a step. Moving lava still casts direct light and no longer competes for the bounded reflection budget. Reflection candidates are ordered by coordinates.
+
+Door variants append stable material IDs for the second axis. Placement uses nearby jambs first and facing as the fallback. Upper and lower parts preserve their axis when toggled, and both orientations yield the same door item. Older doors keep their stored orientation and can be broken and placed again.
+
+F1 Append to previous stores a second self-contained capture under the latest report with a description at attachments/<capture-id>/. The attachment retains its frame metadata and both screenshot versions when annotated, with an appended_to reference. Successive attachments resolve to the same original note until a newer described report is saved.
+
 Left drag on an already held stack commits equal shares to compatible slots on release. Remainders stay on the cursor. Creative search has a Clear button. F1 reports prefer the annotated image as their primary screenshot and retain an explicit original_screenshot reference.

@@ -1866,6 +1866,8 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         return benchmark ? 2 : (target==SessionExit::title ? backToTitle : 0);
     };
     float portalWait=0,portalCooldown=0;
+    std::optional<Portal> realmFixture;
+    std::optional<Vec3> sorrowView;
     auto changeRealm=[&](std::optional<Portal> origin)->bool {
         const auto next=dimension==Dimension::overworld?Dimension::sorrow:Dimension::overworld;
         const auto nextRoot=realmRoot(root,next);
@@ -2255,18 +2257,29 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                     throw std::runtime_error("Ocean did not fill to world level zero.");
             }
         }
-        if(realmBench && frame==1176) {
+        if(realmBench && frame==1175) {
             Portal source{{0,54,0},true,5,6,true};
             bool found=false;
             for(int z=-24;z<=24 && !found;z+=4) for(int x=-24;x<=24;++x)
                 if(sorrowFloor(seed,x,z)<-2) {source.base.x=x*8;source.base.z=z*8;found=true;break;}
             if(!loadArrival(world,portalExit(source))) throw std::runtime_error("Portal fixtures did not load.");
             buildSisterPortal(world,source);
+            realmFixture=source;
+            player.feet={source.base.x+2.5,source.base.y+3.,source.base.z+6.5};
+            player.yaw=180;player.pitch=-56;input.flashlight=true;
+            for(int i=0;i<8;++i) renderer.update(world,player.eye(),world.takeMeshChanges());
+        }
+        if(realmBench && frame==1176 && realmFixture) {
+            const auto source=*realmFixture;
             const auto activeSource=findPortal(world,source.cell(2,2),true);
             if(activeSource!=source || !changeRealm(activeSource) || dimension!=Dimension::sorrow ||
                links.back().overworld!=source || !portalFrame(world,links.back().sorrow,true))
                 throw std::runtime_error("Overworld portal did not link to the Sorrow.");
-            player.yaw=180;player.pitch=-8;input.flashlight=true;
+            sorrowView=player.feet+Vec3{.5,0,1};
+        }
+        if(realmBench && frame>=1176 && frame<1192 && sorrowView) {
+            player.feet=*sorrowView;
+            player.yaw=180;player.pitch=-12;input.flashlight=true;
         }
         if(realmBench && frame==1192) {
             const auto source=links.back().overworld;
@@ -2491,6 +2504,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         }
         if(realmBench && frame==1145 && world.waterAt(player.eye()))
             captureFailed|=!saveFrame(output/"ocean.png",width,height);
+        if(realmBench && frame==1175) captureFailed|=!saveFrame(output/"flat-portal.png",width,height);
         if(realmBench && frame==1188 && dimension==Dimension::sorrow)
             captureFailed|=!saveFrame(output/"sorrow.png",width,height);
         if (graphicsCapture) {
