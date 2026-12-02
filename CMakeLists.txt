@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.24)
+project(DarkCraft LANGUAGES CXX)
+
+add_library(voxel src/world.cpp)
+target_include_directories(voxel PUBLIC src)
+target_compile_features(voxel PUBLIC cxx_std_20)
+
+if(WIN32)
+    add_executable(DarkCraft WIN32 src/main.cpp src/render.cpp src/bugs.cpp)
+    target_link_libraries(DarkCraft PRIVATE voxel opengl32 gdiplus psapi shell32)
+    set(DARKCRAFT_BUILD "local" CACHE STRING "Source revision or build identifier")
+    target_compile_definitions(DarkCraft PRIVATE DARKCRAFT_BUILD="${DARKCRAFT_BUILD}")
+    target_compile_definitions(DarkCraft PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(world_tests tests/world_tests.cpp)
+    target_link_libraries(world_tests PRIVATE voxel)
+    add_test(NAME world COMMAND world_tests)
+endif()
