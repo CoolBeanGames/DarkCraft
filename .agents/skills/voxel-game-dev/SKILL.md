@@ -3,7 +3,7 @@ name: voxel-game-dev
 description: Required workflow for implementing, testing, benchmarking and delivering DarkCraft, the native voxel survival game.
 ---
 
-Read root AGENTS.md, docs/DESIGN.md, docs/BLUEPRINT.md, docs/ROADMAP.md, docs/HANDOFF.md, docs/PERFORMANCE.md and docs/BUGS.md. Check the local bug queue first. Prioritize crashes, data loss and performance regressions. Preserve report history and separate a developer fix from designer verification.
+Read root AGENTS.md, docs/DESIGN.md, docs/BLUEPRINT.md, docs/ROADMAP.md, docs/HANDOFF.md, docs/PERFORMANCE.md and docs/BUGS.md. Before starting any DarkCraft change, enumerate dev/bugs/**/report.json and review new or open F1 descriptions and screenshots. Treat F1 descriptions as incoming bug reports or change requests. Triage them, prioritize crashes, data loss and performance regressions, and work through the actionable queue. Record the status and verification evidence or specific blocker. Preserve report history and separate a developer fix from designer verification.
 
 Use native C++ and CMake with compact voxel storage and bounded work. Prefer systemic gameplay and original assets. Keep render, streaming, simulation and physics budgets separate as those systems land. Review regressions against repeatable scenes. Record hardware, build, seed, settings, frame percentiles and memory as available. The target is 60 FPS at 1080p on the reference Acer.
 

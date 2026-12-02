@@ -82,3 +82,8 @@ Fresh chunks use seed-dependent springs away from the spawn area. Candidate star
 Keep every texture file at 96 × 64 pixels with six 32 × 32 panels. From top left across the first row, use front (−Z), top (+Y), back (+Z). The second row is bottom (−Y), left (−X), right (+X). Furnaces use a mouth on the front and smaller ports above and at the rear. The catalog uses schema 2 and exposes the original atlas paths. The current monster, sheep and cow read their placeholder atlas from assets/entities. Each placeholder model applies that atlas to the geometry; a future entity model can use a layer of part-specific UV mapping when final art is supplied.
 
 Mining uses transient crack stages at 25%, 50% and 75%. Tool slots show remaining uses. Shift-click commits the entire transfer only if all of it fits. F1 saves the scene first, then opens a game-owned note dialog whose optional text is encoded in the local JSON report.
+
+
+## Creative mode
+
+F4 switches the current session between creative and survival. Double-tapping Space toggles flight only in creative. The creative catalog uses the existing inventory hit-testing and drag gestures, pages through the canonical item definitions, and omits transient states such as burning fire and flowing liquid levels. Stations retain their normal interaction screen. Creative hotbar sources make a reusable cursor template; each station deposit transfers up to one 64-count stack or one unstackable item and retains the template. Leaving creative materializes the hotbar as finite stacks and restores tool durability. The backpack keeps its existing contents. Checkpoints persist ordinary stacks and reopen in survival. F5 now toggles diagnostics.

@@ -6,7 +6,7 @@ A native Windows voxel survival prototype. The game opens in a permanently dark 
 
 Launch `out/playable/Release/DarkCraft.exe` and choose Start. Select an existing world or create one with a name and a seed made of words or numbers. Leave the seed blank for a generated seed. Delete moves the selected save into the recovery folder after confirmation. Click in the world to capture the mouse. WASD moves, Space jumps, and Esc opens Pause. Quit to title and Quit to Windows both save the active world. Hold left click to mine and release it to reset the active mining progress. Press **1 through 0** or scroll to choose a hotbar slot. Right click places a block from the selected stack. Mined blocks drop into the world. Walk over blocks and tools to collect them. Depleted hotbar slots clear. A new overworld starts with slate, timber, torches and a stone pick.
 
-Press F to toggle the flashlight, F1 to capture a bug report and enter an optional description, F3 to toggle the test day cycle, F4 to toggle expanded diagnostics, or F12 to save a screenshot. Overworld chunks and your player checkpoint are stored under `%LOCALAPPDATA%/DarkCraft/saves/overworld-7241`.
+Press F to toggle the flashlight, F1 to capture a bug report and enter an optional description, F3 to toggle the test day cycle, F4 to toggle creative mode, F5 to toggle expanded diagnostics, or F12 to save a screenshot. Overworld chunks and your player checkpoint are stored under `%LOCALAPPDATA%/DarkCraft/saves/overworld-7241`.
 
 Press **Tab** to open or close the inventory. Drag a stack between slots to move it. Right-click a stack with an empty cursor to take half, rounded up. While carrying a stack, left-click to move the whole stack or right-click to place one item. Shift-click to transfer compatible items between the hotbar, storage or an open station. Drop or click outside the panel to throw the whole carried stack at your feet. Step away and return to collect it again.
 
@@ -43,7 +43,7 @@ The experimental Windows lighting builds share the same source. Configure DARKCR
 
 ## World systems
 
-Hold Shift to sprint. Double-tap Space to toggle test flight. Auto-jump is available in Graphics options. In water, hold Space to swim upward and release it to sink. Water prevents fall damage, and mining while submerged takes twice as long.
+Hold Shift to sprint. In creative mode, double-tap Space to toggle flight. Tab opens the creative catalog, and dragging an entry to the hotbar gives you an infinite supply until you return to survival. Auto-jump is available in Graphics options. In water, hold Space to swim upward and release it to sink. Water prevents fall damage, and mining while submerged takes twice as long.
 
 Use a bucket to collect and place a liquid source. Aim dirt, stone or cobblestone at a source to plug it. To refill an open corner of a 2 × 2 water basin, surround it with at least two side-adjacent sources. Smelt wet sand to dry it, then smelt it again for glass.
 

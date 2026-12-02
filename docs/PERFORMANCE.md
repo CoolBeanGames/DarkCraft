@@ -26,3 +26,5 @@ World systems Release 17af6bc measured 599 FPS, 1.60 / 2.13 / 2.42 ms p50 / p95 
 Title and mining Release c511adc passed both 1080p benchmarks on the desktop. The warmed 64-column overworld measured 549 FPS and 1.75 / 2.31 / 2.88 ms at p50 / p95 / p99 with 132 MiB working set. The archive measured 892 FPS and 1.10 / 1.53 / 1.74 ms with 96 MiB working set. The Acer remains unmeasured.
 
 World feel Release 23eb3b6 passed both desktop 1080p runs. The warmed 64-column overworld measured 689 FPS and 1.43 / 1.67 / 1.78 ms at p50 / p95 / p99, with 112 MiB working set. The archive measured 1009 FPS and 1.00 / 1.38 / 1.60 ms, with 99 MiB working set. Sustained High-view streaming and large active fluid workloads on the Acer are still unmeasured.
+
+Creative Release 274c8a0 passed the 1080p overworld and archive smoke runs. The warmed 64-column desktop overworld measured 703 FPS and 1.39 / 1.72 / 1.94 ms p50 / p95 / p99, with 111 MiB working set. The archive measured 973 FPS and 1.01 / 1.46 / 1.67 ms, with 97 MiB working set. Laptop performance remains unmeasured.
