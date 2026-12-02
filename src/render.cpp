@@ -65,6 +65,18 @@ void createTexture(unsigned texture, int material) {
                 if (material == int(Material::coalOre) &&
                     ((x / 4 * 19 + y / 4 * 53 + x / 8 * y / 8) % 13 < 4) && grain > .12f)
                     tone *= .18f;
+            } else if (material == int(Material::ladder)) {
+                tone *= (x >= 4 && x < 9) || (x >= 23 && x < 28) || y % 8 < 2 ? 1.f : .14f;
+            } else if (material == int(Material::chest) || material == int(Material::craftingTable) ||
+                       isDoor(Material(material)) || stairs(Material(material)) || material == int(Material::planks) ||
+                       material == int(Material::stoneBrick) || material == int(Material::furnace) ||
+                       material == int(Material::furnaceLit)) {
+                tone *= y % 8 == 0 || (material == int(Material::craftingTable) && x % 8 == 0) ? .47f : 1.f;
+                if (material == int(Material::chest) && x/3 == 5 && y/4 == 4) tone *= 1.7f;
+                if (material == int(Material::furnace) || material == int(Material::furnaceLit)) {
+                    if (x >= 7 && x < 24 && y >= 5 && y < 16) tone *= material == int(Material::furnace) ? .18f : 1.2f;
+                    else if (material == int(Material::furnaceLit)) tone *= .4f;
+                }
             } else if (material == int(Material::ember)) {
                 tone = 1.f - .45f * grain;
             }
@@ -103,7 +115,7 @@ void icon(Stack stack, UiRect r, const unsigned* textures) {
         glColor3f(1, 1, 1);
         rect(r);
         glDisable(GL_TEXTURE_2D);
-    } else if (stack.item == Item::coal) {
+    } else if (stack.item == Item::coal || stack.item == Item::charcoal) {
         const int u = std::max(1, r.width / 6);
         glColor3f(.26f, .25f, .23f);
         rect({r.x + u, r.y + u, 4 * u, 4 * u});
@@ -111,14 +123,27 @@ void icon(Stack stack, UiRect r, const unsigned* textures) {
         rect({r.x + 2 * u, r.y + u, 2 * u, 2 * u});
         glColor3f(.13f, .12f, .11f);
         rect({r.x + 2 * u, r.y + 4 * u, 2 * u, u});
-    } else if (stack.item == Item::pick) {
+    } else if (stack.item == Item::stick) {
+        glColor3f(.62f,.42f,.25f); rect({r.x+r.width/2,r.y+3,std::max(2,r.width/6),r.height-6});
+    } else if (itemTool(stack.item) != Tool::hand) {
         const int u = std::max(1, r.width / 7);
         glColor3f(.54f, .33f, .17f);
         rect({r.x + 3 * u, r.y + 2 * u, u, 5 * u});
         glColor3f(.66f, .67f, .63f);
-        rect({r.x, r.y + u, 7 * u, u});
-        rect({r.x, r.y + 2 * u, u, 2 * u});
-        rect({r.x + 6 * u, r.y + 2 * u, u, u});
+        if (toolTier(stack.item) == 1) glColor3f(.72f,.48f,.28f);
+        switch (itemTool(stack.item)) {
+        case Tool::pick:
+        case Tool::hoe:
+            rect({r.x, r.y + u, 7 * u, u});
+            rect({r.x, r.y + 2 * u, u, 2 * u});
+            if (itemTool(stack.item)==Tool::pick) rect({r.x + 6*u,r.y+2*u,u,u});
+            break;
+        case Tool::axe: rect({r.x + u,r.y + u,4*u,3*u}); break;
+        case Tool::shovel: rect({r.x + 2*u,r.y + u,3*u,2*u}); break;
+        case Tool::sword:
+            rect({r.x + 3*u,r.y, u,4*u}); rect({r.x+u,r.y+4*u,5*u,u}); break;
+        default: break;
+        }
     } else {
         glColor3f(.52f, .54f, .56f);
         rect({r.x + r.width / 4, r.y + r.height / 4, r.width / 2, r.height / 2});
@@ -149,9 +174,51 @@ void slot(unsigned font, UiRect r, Stack stack, bool highlight, char key, const 
     }
 }
 
+void drawPause(unsigned font, int width, int height, int x, int y,
+               const GraphicsOptions& graphics, PausePage page) {
+    const PauseLayout layout(width, height);
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(.03f, .03f, .025f, .72f); rect({0,0,width,height});
+    glDisable(GL_BLEND);
+    glColor3f(.12f,.105f,.088f); rect(layout.panel);
+    auto text = [&](int left, int top, const char* label) {
+        glColor3f(.92f,.86f,.72f); print(font,left,top,label);
+    };
+    auto button = [&](UiRect r, const char* label, bool selected = false) {
+        if (selected || r.hit(x,y)) glColor3f(.39f,.30f,.18f);
+        else glColor3f(.22f,.19f,.15f);
+        rect(r);
+        text(r.x + 10,r.y + 27,label);
+    };
+    text(layout.panel.x + 24, layout.panel.y + 31, page == PausePage::pause ? "PAUSED" :
+         (page == PausePage::options ? "OPTIONS" : "GRAPHICS"));
+    if (page == PausePage::pause) {
+        button(layout.buttons[0], "Resume");
+        button(layout.buttons[1], "Options");
+        button(layout.buttons[2], "Save and quit");
+    } else if (page == PausePage::options) {
+        button(layout.buttons[0], "Graphics");
+        button(layout.buttons[3], "Back");
+    } else {
+        const auto b = layout.buttons[0];
+        char label[100];
+        std::snprintf(label,sizeof(label),"Lighting     <  %s  >",GraphicsOptions::lightingNames[graphics.lighting]);
+        button(b,label);
+        text(b.x,layout.buttons[1].y + 23,"View distance");
+        const auto slider = layout.buttons[2];
+        glColor3f(.37f,.29f,.19f); rect({slider.x + 60, slider.y + 19, slider.width - 120, 4});
+        for (int i = 0; i < 3; ++i) {
+            const int w = slider.width / 3;
+            button({slider.x + i * w + 4,slider.y,w - 8,slider.height},
+                   GraphicsOptions::distanceNames[i], i == graphics.distance);
+        }
+        button(layout.buttons[3], "Back");
+    }
+}
+
 void drawInventory(unsigned font, int width, int height, const Inventory& inventory,
-                   int mouseX, int mouseY, const unsigned* textures) {
-    const InventoryLayout layout(width, height);
+                   int mouseX, int mouseY, const unsigned* textures, const SidePanel& side) {
+    const InventoryLayout layout(width, height, int(side.items.size()), side.columns);
     const auto panel = layout.panel;
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -182,7 +249,31 @@ void drawInventory(unsigned font, int width, int height, const Inventory& invent
     }
     print(font, panel.x + 24, layout.slots[Hotbar::slots].y - 7, "INVENTORY");
     print(font, panel.x + 24, layout.slots[0].y - 7, "HOTBAR");
+    if (!side.items.empty()) {
+        const auto r = layout.extraPanel;
+        glColor3f(.35f, .28f, .19f); rect(r);
+        glColor3f(.074f, .065f, .054f); rect({r.x+2,r.y+2,r.width-4,r.height-4});
+        glColor3f(.92f,.83f,.66f); print(font,r.x+18,r.y+29,side.title);
+        for (int i = 0; i < int(side.items.size()); ++i) {
+            if (!side.enabled[i]) continue;
+            const auto box = layout.slots[Inventory::slots+i];
+            slot(font,box,side.items[i],hover == Inventory::slots+i,0,textures);
+            if ((side.columns==3 || side.columns==4) && i==side.columns-1 &&
+                std::string_view(side.title).starts_with("CRAFTING")) {
+                glColor3f(.76f,.69f,.56f); print(font,box.x+3,box.y+box.height+15,"Result");
+            }
+            if (std::string_view(side.title) == "FURNACE") {
+                constexpr const char* furnaceLabels[]{"Input","Fuel","Result"};
+                glColor3f(.76f,.69f,.56f); print(font,box.x+3,box.y+box.height+15,furnaceLabels[i]);
+            }
+        }
+        if (side.progress > 0) {
+            glColor3f(.82f,.46f,.16f);
+            rect({r.x+18,r.y+r.height-20,int((r.width-36)*side.progress),4});
+        }
+    }
     const auto active = inventory.carried.count ? inventory.carried :
+        hover >= Inventory::slots ? side.items[hover - Inventory::slots] :
         hover >= 0 ? inventory.at(hover) : Stack{};
     if (active.count) {
         char text[96];
@@ -229,16 +320,17 @@ void drawDrops(const DropField& drops, Vec3 eye, int referenceX, int referenceZ,
         if (material != Material::air) {
             glBindTexture(GL_TEXTURE_2D, textures[int(material)]);
             dropBox(.26f, .26f, .26f, 0, 0, 0);
-        } else if (drop.stack.item == Item::coal) {
+        } else if (drop.stack.item == Item::coal || drop.stack.item == Item::charcoal) {
             glBindTexture(GL_TEXTURE_2D, textures[int(Material::coalOre)]);
             dropBox(.21f, .15f, .17f, 0, 0, 0);
             dropBox(.10f, .10f, .11f, .04f, .06f, -.02f);
-        } else if (drop.stack.item == Item::pick) {
+        } else if (itemTool(drop.stack.item) != Tool::hand || drop.stack.item == Item::stick) {
             glRotatef(-24, 0, 0, 1);
             glBindTexture(GL_TEXTURE_2D, textures[int(Material::timber)]);
             dropBox(.06f, .36f, .055f, 0, -.04f, 0);
-            glBindTexture(GL_TEXTURE_2D, textures[int(Material::slate)]);
-            dropBox(.37f, .065f, .075f, 0, .11f, 0);
+            glBindTexture(GL_TEXTURE_2D, textures[int(toolTier(drop.stack.item) == 2 ? Material::stone : Material::planks)]);
+            if (drop.stack.item != Item::stick)
+                dropBox(itemTool(drop.stack.item) == Tool::sword ? .10f : .37f, .065f, .075f, 0, .11f, 0);
             dropBox(.055f, .095f, .075f, -.16f, .075f, 0);
         } else {
             glBindTexture(GL_TEXTURE_2D, textures[int(Material::ironstone)]);
@@ -267,6 +359,13 @@ void SceneRenderer::initTextures() {
     glGenTextures(int(Material::count) + 1, textures_);
     for (int material = 1; material <= int(Material::count); ++material)
         createTexture(textures_[material], material);
+}
+
+void SceneRenderer::setLighting(const World& world, int mode) {
+    if (lighting_ == mode) return;
+    lighting_ = mode;
+    if (!world.outdoors()) rebuild(world);
+    else for (const auto& entry : meshes_) pending_.insert(entry.first);
 }
 
 void SceneRenderer::rebuild(const World& world) {
@@ -314,12 +413,12 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
     struct AmbientFace { Face face; std::array<float, 4> ao; };
     std::array<std::vector<AmbientFace>, grassSide + 1> groups;
     std::array<std::vector<LitFace>, grassSide + 1> highlights;
-    const auto bounces = bakeBounces(world, emitters, DARKCRAFT_BOUNCES, originX, originZ);
+    const auto bounces = bakeBounces(world, emitters, std::max(0, lighting_ - 1), originX, originZ);
     for (const Face face : faces) {
         const auto [cell, side, material] = face;
         const int texture = material == Material::grass && side != 2
             ? (side == 3 ? int(Material::soil) : grassSide) : int(material);
-        const auto ao = voxelOcclusion(world, face);
+        const auto ao = lighting_ ? voxelOcclusion(world, face) : std::array{1.f, 1.f, 1.f, 1.f};
         groups[texture].push_back({face, ao});
         if (emitters.empty()) continue;
         std::array<Color, 4> colors{};
@@ -338,7 +437,7 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
                 if (distance2 > (def.lightRange + 1) * (def.lightRange + 1) ||
                     delta.x * n.x + delta.y * n.y + delta.z * n.z <= 0) continue;
                 const auto distance = std::sqrt(distance2);
-                const auto occluder = world.trace(surface, delta * float(1 / distance), float(distance));
+                const auto occluder = world.trace(surface, delta * float(1 / distance), float(distance), true);
                 if (!occluder || occluder->block != source.cell) continue;
                 const auto tintColor = tint(source.material);
                 for (int i = 0; i < 4; ++i) {
@@ -374,12 +473,27 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
         const auto normal = neighbors[side];
         glNormal3f(float(normal.x), float(normal.y), float(normal.z));
         constexpr std::array<int, 6> regular{0, 1, 2, 0, 2, 3}, flipped{0, 1, 3, 1, 2, 3};
+        const int segments = stairs(material) ? 2 : 1;
+        for (int segment=0; segment<segments; ++segment) {
+        if (segments==2 && side==3 && segment==1) continue;
         for (int i : flip ? flipped : regular) {
             const auto& v = vertices[side][i];
             const auto color = colors[i];
             glColor3f(color.r * shade[side], color.g * shade[side], color.b * shade[side]);
             glTexCoord2fv(uv[i]);
-            glVertex3i(cell.x + v[0] - originX, cell.y + v[1], cell.z + v[2] - originZ);
+            float px = float(v[0]), py = float(v[1]), pz = float(v[2]);
+            if (isDoor(material)) {
+                if (openDoor(material)) px *= .13f;
+                else pz = .44f + pz * .13f;
+            }
+            if (material == Material::ladder) pz = .92f + pz * .06f;
+            if (segments==2) {
+                py = (py + segment) * .5f;
+                if (segment==1) pz = .5f + pz * .5f;
+                else if (side==2) pz *= .5f;
+            }
+            glVertex3f(cell.x - originX + px, cell.y + py, cell.z - originZ + pz);
+        }
         }
     };
 
@@ -419,7 +533,7 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
     glEndList();
 }
 
-void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ, bool lit) const {
+void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ, bool lit, int radius) const {
     if (mesh_.terrain) {
         const auto list = lit ? mesh_.lit : mesh_.terrain;
         if (list) glCallList(list);
@@ -432,7 +546,7 @@ void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ, bool li
         const double dx = eye.x - std::clamp(eye.x, double(ox), double(ox + chunkSize));
         const double dz = eye.z - std::clamp(eye.z, double(oz), double(oz + chunkSize));
         // Terrain still writes depth throughout the resident window to hide distant lights.
-        if (dx * dx + dz * dz > 64 * 64) continue;
+        if (dx * dx + dz * dz > radius * radius) continue;
         glPushMatrix();
         glTranslatef(float(ox - referenceX), 0, float(oz - referenceZ));
         glCallList(list);
@@ -442,26 +556,34 @@ void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ, bool li
 
 void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
                          const char* overlay, const char* status, bool detailed, bool flashlight, const Inventory& inventory, float health,
-                         const DropField& drops, float seconds, bool menuOpen, int mouseX, int mouseY) const {
+                         const DropField& drops, float seconds, bool menuOpen, int mouseX, int mouseY, const GraphicsOptions& graphics,
+                         PausePage pause, float daylight, bool testDay, const SidePanel& side, float swing, std::optional<Vec3> enemy) const {
+    const int distance = graphics.distance;
+    const int clipDistance = std::max(64 + 26 * distance, daylight > 0 ? 100 : 64);
+    const float litEnd = float(42 + 19 * distance);
+    const float dayEnd = float(std::max(66, 58 + 23 * distance));
+    constexpr GLfloat black[]{0,0,0,1};
+    const GLfloat sky[]{.34f * daylight, .55f * daylight, .74f * daylight, 1};
+    glClearColor(sky[0], sky[1], sky[2], 1);
     glViewport(0, 0, width, height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
     const double top = .06;
     const double right = top * width / height;
-    glFrustum(-right, right, -top, top, .08, 64);
+    glFrustum(-right, right, -top, top, .08, clipDistance);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
     if (flashlight) {
         constexpr GLfloat origin[]{0, 0, 0, 1};
         constexpr GLfloat direction[]{0, 0, -1};
-        constexpr GLfloat beam[]{1.f, .85f, .56f, 1.f};
+        constexpr GLfloat beam[]{1.f, .96f, .78f, 1.f};
         glLightfv(GL_LIGHT0, GL_POSITION, origin);
         glLightfv(GL_LIGHT0, GL_SPOT_DIRECTION, direction);
         glLightfv(GL_LIGHT0, GL_DIFFUSE, beam);
-        glLightf(GL_LIGHT0, GL_SPOT_CUTOFF, 31.f);
-        glLightf(GL_LIGHT0, GL_SPOT_EXPONENT, 20.f);
-        glLightf(GL_LIGHT0, GL_QUADRATIC_ATTENUATION, .019f);
+        glLightf(GL_LIGHT0, GL_SPOT_CUTOFF, 39.f);
+        glLightf(GL_LIGHT0, GL_SPOT_EXPONENT, 9.f);
+        glLightf(GL_LIGHT0, GL_QUADRATIC_ATTENUATION, .008f);
     }
     glRotatef(-pitch, 1, 0, 0);
     glRotatef(-yaw, 0, 1, 0);
@@ -475,13 +597,16 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glEnable(GL_FOG);
     glFogi(GL_FOG_MODE, GL_LINEAR);
     glFogf(GL_FOG_START, 4.f);
-    glFogf(GL_FOG_END, 14.f);
-    constexpr GLfloat ambient[]{.015f, .017f, .021f, 1.f};
+    glFogf(GL_FOG_END, daylight > 0 ? dayEnd : 14.f);
+    if (daylight > 0) glFogf(GL_FOG_START, dayEnd * .55f);
+    glFogfv(GL_FOG_COLOR, sky);
+    const GLfloat ambient[]{.015f + daylight * .76f, .017f + daylight * .79f,
+                            .021f + daylight * .82f, 1.f};
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
     glColorMaterial(GL_FRONT, GL_AMBIENT);
     glEnable(GL_COLOR_MATERIAL);
     glEnable(GL_LIGHTING);
-    drawMeshes(eye, referenceX, referenceZ, false);
+    drawMeshes(eye, referenceX, referenceZ, false, clipDistance);
     glDisable(GL_LIGHTING);
     glDisable(GL_COLOR_MATERIAL);
     glEnable(GL_BLEND);
@@ -489,18 +614,19 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glDepthMask(GL_FALSE);
     glDepthFunc(GL_EQUAL);
     glFogf(GL_FOG_START, 20.f);
-    glFogf(GL_FOG_END, 42.f);
-    drawMeshes(eye, referenceX, referenceZ, true);
+    glFogf(GL_FOG_END, litEnd);
+    glFogfv(GL_FOG_COLOR, black);
+    drawMeshes(eye, referenceX, referenceZ, true, clipDistance);
     if (flashlight) {
         glFogf(GL_FOG_START, 4.f);
-        glFogf(GL_FOG_END, 16.f);
+        glFogf(GL_FOG_END, 20.f);
         constexpr GLfloat dark[]{0, 0, 0, 1};
         glLightModelfv(GL_LIGHT_MODEL_AMBIENT, dark);
         glColorMaterial(GL_FRONT, GL_DIFFUSE);
         glEnable(GL_COLOR_MATERIAL);
         glEnable(GL_LIGHTING);
         glEnable(GL_LIGHT0);
-        drawMeshes(eye, referenceX, referenceZ, false);
+        drawMeshes(eye, referenceX, referenceZ, false, clipDistance);
         glDisable(GL_LIGHT0);
         glDisable(GL_LIGHTING);
         glDisable(GL_COLOR_MATERIAL);
@@ -510,6 +636,22 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glDisable(GL_BLEND);
     glFogf(GL_FOG_START, 4.f);
     glFogf(GL_FOG_END, 14.f);
+    if (enemy) {
+        glPushMatrix();
+        glTranslatef(float(enemy->x-referenceX),float(enemy->y),float(enemy->z-referenceZ));
+        glRotatef(float(std::atan2(eye.x-enemy->x,eye.z-enemy->z)*57.29578),0,1,0);
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D,textures_[int(Material::slate)]);
+        dropBox(.52f,.82f,.32f,0,.8f,0);
+        dropBox(.43f,.40f,.36f,0,1.42f,0);
+        dropBox(.16f,.47f,.18f,-.14f,.23f,0);
+        dropBox(.16f,.47f,.18f,.14f,.23f,0);
+        glBindTexture(GL_TEXTURE_2D,textures_[int(Material::growth)]);
+        dropBox(.07f,.05f,.025f,-.10f,1.46f,.18f);
+        dropBox(.07f,.05f,.025f,.10f,1.46f,.18f);
+        glDisable(GL_TEXTURE_2D);
+        glPopMatrix();
+    }
     drawDrops(drops, eye, referenceX, referenceZ, seconds, textures_);
     glDisable(GL_FOG);
     glDisable(GL_CULL_FACE);
@@ -530,8 +672,13 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     print(font, 18, 30, overlay);
     if (detailed) print(font, 18, 51, status);
 
+    if (testDay) print(font, 18, 72, "F3 TEST DAY CYCLE");
+    if (pause != PausePage::closed) {
+        drawPause(font, width, height, mouseX, mouseY, graphics, pause);
+        return;
+    }
     if (menuOpen) {
-        drawInventory(font, width, height, inventory, mouseX, mouseY, textures_);
+        drawInventory(font, width, height, inventory, mouseX, mouseY, textures_, side);
         return;
     }
     const auto& hotbar = inventory.hotbar;
@@ -543,7 +690,26 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
              i == hotbar.selected(), char('0' + (i + 1) % Hotbar::slots), textures_);
     char label[96];
     const auto name = itemName(hotbar.selectedStack().item);
-    std::snprintf(label, sizeof(label), "HP %.0f    %.*s", health, int(name.size()), name.data());
+    std::snprintf(label, sizeof(label), "%.*s", int(name.size()), name.data());
+    for (int i = 0; i < 10; ++i) {
+        const int x = start + i * 19, y = topSlot - 30;
+        glColor3f(.25f,.13f,.12f);
+        rect({x,y,5,8}); rect({x+9,y,5,8}); rect({x+2,y+4,10,7}); rect({x+5,y+10,4,4});
+        const float fraction = std::clamp((health - i * 10) / 10.f, 0.f, 1.f);
+        if (fraction > 0) {
+            glColor3f(.84f,.19f,.16f);
+            rect({x,y,5,8}); rect({x+2,y+4,int(10*fraction),7});
+            if (fraction > .5f) { rect({x+9,y,5,8}); rect({x+5,y+10,4,4}); }
+        }
+    }
+    if (swing > 0) {
+        const int dx = int(75 * std::sin(swing * 3.14159f));
+        const int dy = int(106 * std::sin(swing * 3.14159f));
+        const int x = width - 210 - dx, y = height - 120 - dy;
+        const auto held = hotbar.selectedStack();
+        if (held.count) icon(held,{x,y,88,88},textures_);
+        else { glColor3f(.47f,.36f,.28f); rect({x+40,y+30,46,94}); }
+    }
     glColor3f(.9f, .87f, .79f);
     print(font, start, topSlot - 8, label);
 }

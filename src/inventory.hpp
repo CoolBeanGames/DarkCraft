@@ -6,20 +6,34 @@
 #include <array>
 #include <limits>
 #include <utility>
+#include <vector>
 
 namespace darkcraft {
 enum class Item : unsigned {
-    empty = 0, pick = 128, helmet, armor, legs, boots, gloves, coal
+    empty = 0, pick = 128, helmet, armor, legs, boots, gloves, coal, charcoal, stick,
+    woodPick = 144, woodAxe, woodShovel, woodHoe, woodSword,
+    stoneAxe, stoneShovel, stoneHoe, stoneSword
 };
 static_assert(unsigned(Material::count) <= unsigned(Item::pick));
 constexpr Material materialOf(Item item) {
     return unsigned(item) < unsigned(Material::count) ? Material(item) : Material::air;
 }
 constexpr bool validItem(Item item) {
-    return materialOf(item) != Material::air || (item >= Item::pick && item <= Item::coal);
+    return materialOf(item) != Material::air || (item >= Item::pick && item <= Item::stick) || (item >= Item::woodPick && item <= Item::stoneSword);
 }
 constexpr std::string_view itemName(Item item) {
     switch (item) {
+    case Item::charcoal: return "Charcoal";
+    case Item::stick: return "Stick";
+    case Item::woodPick: return "Wood pick";
+    case Item::woodAxe: return "Wood axe";
+    case Item::woodShovel: return "Wood shovel";
+    case Item::woodHoe: return "Wood hoe";
+    case Item::woodSword: return "Wood sword";
+    case Item::stoneAxe: return "Stone axe";
+    case Item::stoneShovel: return "Stone shovel";
+    case Item::stoneHoe: return "Stone hoe";
+    case Item::stoneSword: return "Stone sword";
     case Item::coal: return "Coal";
     case Item::pick: return "Stone pick";
     case Item::helmet: return "Helmet";
@@ -34,11 +48,26 @@ constexpr Item miningYield(Material material) {
     switch (material) {
     case Material::stone: return Item(Material::cobblestone);
     case Material::grass: return Item(Material::soil);
+    case Material::furnaceLit: return Item(Material::furnace);
+    case Material::doorOpen: case Material::doorUpper: case Material::doorUpperOpen: return Item(Material::door);
     case Material::coalOre: return Item::coal;
     default: return Item(material);
     }
 }
-constexpr Tool itemTool(Item item) { return item == Item::pick ? Tool::pick : Tool::hand; }
+constexpr Tool itemTool(Item item) {
+    switch (item) {
+    case Item::pick: case Item::woodPick: return Tool::pick;
+    case Item::woodAxe: case Item::stoneAxe: return Tool::axe;
+    case Item::woodShovel: case Item::stoneShovel: return Tool::shovel;
+    case Item::woodHoe: case Item::stoneHoe: return Tool::hoe;
+    case Item::woodSword: case Item::stoneSword: return Tool::sword;
+    default: return Tool::hand;
+    }
+}
+constexpr int toolTier(Item item) {
+    if (item == Item::pick || (item >= Item::stoneAxe && item <= Item::stoneSword)) return 2;
+    return itemTool(item) != Tool::hand ? 1 : 0;
+}
 
 struct Stack {
     Item item = Item::empty;
@@ -50,7 +79,7 @@ struct Stack {
     constexpr bool operator==(const Stack&) const = default;
 };
 constexpr unsigned stackLimit(Item item) {
-    return materialOf(item) == Material::air && item != Item::coal ? 1u : std::numeric_limits<unsigned>::max();
+    return materialOf(item) == Material::air && !(item >= Item::coal && item <= Item::stick) ? 1u : std::numeric_limits<unsigned>::max();
 }
 constexpr bool validStack(Stack stack) {
     return stack.count ? validItem(stack.item) && stack.count <= stackLimit(stack.item)
@@ -166,14 +195,34 @@ struct UiRect {
         return px >= x && px < x + width && py >= y && py < y + height;
     }
 };
+struct SidePanel {
+    const char* title = "";
+    int columns = 0;
+    std::vector<Stack> items;
+    std::vector<bool> enabled;
+    float progress = 0;
+};
 struct InventoryLayout {
-    UiRect panel;
-    std::array<UiRect, Inventory::slots> slots{};
+    UiRect panel, extraPanel{};
+    std::array<UiRect, Inventory::slots + 80> slots{};
     int cell;
-    InventoryLayout(int width, int height) {
-        cell = std::clamp(std::min((width - 32) / 10, (height - 168) / 5), 24, 66);
+    InventoryLayout(int width, int height, int extra = 0, int columns = 0) {
+        const int rows = columns ? (extra + columns - 1) / columns : 0;
+        const int gridWidth = columns > 4 ? 10 + columns : 10;
+        cell = std::clamp(std::min((width - (columns > 4 ? 100 : 32)) / gridWidth,
+                                  (height - 168) / std::max(5, rows)), 18, 66);
         const int w = cell * 10 + 48, h = cell * 5 + 158;
         panel = {(width - w) / 2, (height - h) / 2, w, h};
+        if (extra) {
+            const int wExtra = columns * cell + 36;
+            if (panel.x + panel.width + wExtra + 20 > width)
+                panel.x = (width - panel.width - wExtra - 16) / 2;
+            extraPanel = {panel.x + panel.width + 16, panel.y, wExtra, 92 + rows * cell};
+            if (extraPanel.y + extraPanel.height > height - 8) extraPanel.y = (height - extraPanel.height) / 2;
+            for (int i = 0; i < extra; ++i)
+                slots[Inventory::slots + i] = {extraPanel.x + 18 + i % columns * cell,
+                    extraPanel.y + 54 + i / columns * cell, cell - 4, cell - 4};
+        }
         const int x = panel.x + 24, equipmentY = panel.y + 72;
         for (int i = 0; i < Inventory::equipment; ++i)
             slots[Inventory::equipmentStart + i] = {x + (2 * cell) + i * cell, equipmentY, cell - 4, cell - 4};
@@ -183,8 +232,9 @@ struct InventoryLayout {
         for (int i = 0; i < Hotbar::slots; ++i)
             slots[i] = {x + i * cell, storageY + 3 * cell + 26, cell - 4, cell - 4};
     }
+    bool contains(int x, int y) const { return panel.hit(x,y) || extraPanel.hit(x,y); }
     int at(int x, int y) const {
-        for (int i = 0; i < Inventory::slots; ++i) if (slots[i].hit(x, y)) return i;
+        for (int i = 0; i < int(slots.size()); ++i) if (slots[i].hit(x, y)) return i;
         return -1;
     }
 };

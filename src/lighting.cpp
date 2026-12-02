@@ -28,7 +28,7 @@ bool useful(const World& world, Vec3 point, double margin, int ox, int oz) {
 
 std::optional<BouncePatch> reflect(const World& world, Vec3 source, Vec3 direction, float reach,
                                    const std::array<float, 3>& input, float weight) {
-    const auto hit = world.trace(source, direction, reach);
+    const auto hit = world.trace(source, direction, reach, true);
     if (!hit || hit->adjacent == hit->block || block(world.get(hit->block)).emission > 0) return std::nullopt;
     const auto c = hit->block;
     const auto a = hit->adjacent;
@@ -56,9 +56,9 @@ std::array<float, 4> voxelOcclusion(const World& world, Face face) {
         if (n.x) { a.y = 2 * c.y - 1; b.z = 2 * c.z - 1; }
         else if (n.y) { a.x = 2 * c.x - 1; b.z = 2 * c.z - 1; }
         else { a.x = 2 * c.x - 1; b.y = 2 * c.y - 1; }
-        const bool sideA = world.get(add(air, a)) != Material::air;
-        const bool sideB = world.get(add(air, b)) != Material::air;
-        const bool diagonal = world.get(add(add(air, a), b)) != Material::air;
+        const bool sideA = solid(world.get(add(air, a)));
+        const bool sideB = solid(world.get(add(air, b)));
+        const bool diagonal = solid(world.get(add(add(air, a), b)));
         result[i] = levels[sideA && sideB ? 3 : int(sideA) + int(sideB) + int(diagonal)];
     }
     return result;
@@ -120,7 +120,7 @@ std::array<float, 3> bounceAtFace(const World& world, Face face, const std::vect
         if (squared < .01 || squared >= radius * radius || incoming <= 0 || outgoing <= 0) continue;
         const auto distance = std::sqrt(squared);
         const float strength = float((1 - distance / radius) * incoming * outgoing / squared);
-        if (strength < .015f || world.trace(receiver, path * float(1 / distance), float(distance))) continue;
+        if (strength < .015f || world.trace(receiver, path * float(1 / distance), float(distance), true)) continue;
         for (int i = 0; i < 3; ++i) result[i] += patch.energy[i] * strength;
     }
     return result;

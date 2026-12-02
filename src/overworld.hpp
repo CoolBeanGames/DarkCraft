@@ -17,7 +17,7 @@ public:
 
     Overworld(std::filesystem::path root, std::uint32_t seed);
     ~Overworld();
-    std::optional<ChunkKey> tick(ChunkKey center);
+    std::optional<ChunkKey> tick(ChunkKey center, int size = windowSize);
     void flushOne();
     void flush();
     const TerrainColumn* column(ChunkKey key) const;
@@ -36,6 +36,7 @@ private:
     std::mutex mutex_;
     std::condition_variable wake_;
     bool stopping_ = false, busy_ = false;
+    int lastSize_ = windowSize;
     bool leadX_ = true, leadZ_ = true;
     std::optional<ChunkKey> request_, lastCenter_;
     std::optional<std::pair<ChunkKey, TerrainColumn>> ready_;

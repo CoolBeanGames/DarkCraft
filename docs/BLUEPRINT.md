@@ -37,3 +37,13 @@ The mining ray reaches 9 blocks and the placement ray reaches 6. Inventory right
 src/lighting.cpp samples local voxel neighbors per face vertex for ambient occlusion. Terrain and light lists share the AO-selected triangle split and the flashlight consumes the same vertex weights. A CMake setting, DARKCRAFT_BOUNCES, starts each Windows executable with zero, one, or two diffuse reflection passes. The first pass uses a bounded set of probes reflected off surfaces hit by lamp rays. The second traces a bounded set of reflected probes from the first pass. Receivers apply material tint, attenuation, face orientation and voxel obstruction checks. Reflections bake on mesh rebuild. The renderer retains the same fade distances and uses the same three-column dependency reach for all variants.
 
 The fixed, editable lighting lab starts with the flashlight off. Run DarkCraft.exe --lighting-lab to explore it, or --benchmark-lighting with an output folder to measure fixed-camera frame time and eight mesh rebuilds. The lab does not open the overworld save.
+
+## Runtime graphics and test daylight
+
+src/options.hpp defines the four lighting presets and the three view stops. The game thread pauses simulation on menu entry. Lighting changes invalidate existing meshes through the renderer budget. View stops keep 8 × 8, 12 × 12 or 16 × 16 resident overworld columns. F3 daylight uses at least the medium window, a sky-colored fog and ambient test light. It suppresses the flashlight during daylight. The F3 cycle is session-only. Graphics presets persist separately from world state.
+
+## Stations, combat and survival
+
+src/crafting.cpp owns normalized grid recipes, transactional crafting output and timed fuel budgets. src/stations.cpp maps right-click interaction to 2 × 2 personal crafting or a 3 × 3 table, 40-slot chest halves and three-slot furnaces. Pair lookup is reciprocal and orders the combined visible inventory consistently. Player save v3 stores crafting inputs, station inventory and furnace progress. The loader accepts v1 and v2. World block material still determines the placed form. Open door halves admit collision and light rays; furnaces swap to the emitting material only during cooking. Station state and chunk checkpoints are separate files.
+
+src/combat.hpp owns tool speed, tier gates, melee hits and fall damage. Tool compatibility affects timed voxel damage. The player moves on the fixed 120 Hz step and measures descent from the apex. The prototype spawns one nearby night hostile; melee uses a short ray with voxel obstruction. Death resets the player to spawn with their inventory. Ladders and stairs use fixed placement orientation in this iteration.

@@ -6,7 +6,7 @@ A native Windows voxel survival prototype. The game opens in a permanently dark 
 
 Launch `out/playable/Release/DarkCraft.exe`. Click to capture the mouse. WASD moves, Space jumps, and Esc releases the mouse. Hold left click to mine. Press **1 through 0** or scroll to choose a hotbar slot. Right click places a block from the selected stack. Mined blocks drop into the world. Walk over blocks and tools to collect them. Depleted hotbar slots clear. A new overworld starts with slate, timber, torches and a stone pick.
 
-Press F to toggle the flashlight, F1 to queue a bug report, F3 to toggle expanded diagnostics, or F12 to save a screenshot. Overworld chunks and your player checkpoint are stored under `%LOCALAPPDATA%/DarkCraft/saves/overworld-7241`.
+Press F to toggle the flashlight, F1 to queue a bug report, F3 to toggle the test day cycle, F4 to toggle expanded diagnostics, or F12 to save a screenshot. Overworld chunks and your player checkpoint are stored under `%LOCALAPPDATA%/DarkCraft/saves/overworld-7241`.
 
 Press **Tab** to open or close the inventory. Drag a stack between slots to move it. Right-click a stack with an empty cursor to take half, rounded up. While carrying a stack, click a slot to place one item. Drop or click outside the panel to throw the whole carried stack at your feet. Step away and return to collect it again.
 
@@ -31,3 +31,11 @@ Newly explored terrain has rougher slopes, variable dirt and rock layers, and co
 While carrying a stack, hold right-click and sweep across compatible inventory slots to place one item in each slot. Mining reaches 9 blocks. Lit terrain can be seen farther away when its chunk is loaded.
 
 The experimental Windows lighting builds share the same source. Configure DARKCRAFT_BOUNCES as 0, 1, or 2 and enable DARKCRAFT_PORTABLE for static MSVC runtime linking. Use the included Lighting Lab launcher for a repeatable scene with the flashlight off. The benchmark launcher saves timing and screenshots beside the executable.
+
+## Survival update
+
+- Escape opens Pause. Options > Graphics has Basic, Nice, Pretty and Fancy lighting, and Low, Medium and High view distance. F3 is the temporary day cycle test and starts in daylight.
+- Tab opens personal 2 × 2 crafting. Place and right-click a crafting table for 3 × 3. Right-click also opens chests and furnaces or toggles doors. A pair of neighboring chests shares an 80-slot view.
+- Click the result to craft. Coordinates start in the top-left corner at (1,1). Logs in one cell make planks, two vertical planks make sticks, four planks make a table, Coal or Charcoal above a stick makes torches, and four Cobblestone make stone bricks.
+- In 3 × 3, use eight planks around an empty center for a chest or eight Cobblestone for a furnace. Use two full columns of planks for doors, an H of sticks for ladders, and a three-step triangle of wood planks or stone materials for stairs. Wooden and stone tools use the familiar head-and-stick patterns.
+- Hold left-click to mine or swing. Use Axes for wood, Picks for stone, and Shovels for dirt and loose materials. Coal ore needs a Stone Pick. Falling four blocks costs one heart, with another heart per additional block.

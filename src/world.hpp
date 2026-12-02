@@ -48,7 +48,7 @@ public:
     bool outdoors() const { return bool(overworld_); }
     bool loaded(ChunkKey key) const;
     std::size_t activeCount() const;
-    void stream(Vec3 feet);
+    void stream(Vec3 feet, int size = Overworld::windowSize);
     bool simulateBlocks(double elapsed, Vec3 feet);
     void flushOne();
     void flush();
@@ -63,7 +63,7 @@ public:
     bool setStress(Cell cell, float amount);
     float groundDamage(Vec3 feet) const;
     std::vector<Face> exposedFaces() const;
-    std::optional<Hit> trace(Vec3 origin, Vec3 direction, float reach) const;
+    std::optional<Hit> trace(Vec3 origin, Vec3 direction, float reach, bool lightRay = false) const;
 
 private:
     std::array<Material, width * height * depth> blocks_{};
@@ -83,6 +83,7 @@ private:
     };
     BlockQueue gravity_, grass_;
     std::optional<ChunkKey> lastSimulationCenter_;
+    int lastSimulationSize_ = 0;
     double gravityTime_ = 0, grassTime_ = 0;
     bool canGrassSpread(Cell cell) const;
     void scheduleEdit(Cell cell);

@@ -7,9 +7,10 @@
 namespace darkcraft {
 enum class Material : std::uint8_t {
     air, slate, limestone, ironstone, timber, books, growth, ember,
-    soil, grass, sand, leaves, stone, cobblestone, gravel, coalOre, count
+    soil, grass, sand, leaves, stone, cobblestone, gravel, coalOre, planks, craftingTable, chest, furnace, furnaceLit,
+    door, doorOpen, ladder, woodStairs, stoneStairs, stoneBrick, doorUpper, doorUpperOpen, count
 };
-enum class Tool : std::uint8_t { hand, pick, axe, shovel };
+enum class Tool : std::uint8_t { hand, pick, axe, shovel, hoe, sword };
 
 struct BlockDefinition {
     std::string_view name;
@@ -42,9 +43,31 @@ inline constexpr std::array<BlockDefinition, int(Material::count)> catalog{{
     {"Cobblestone",22,10, 2,   0, Tool::pick,   Material::ironstone, {.40f,.42f,.41f},  0, 0},
     {"Gravel",    15,  5, 0,   0, Tool::shovel, Material::air,       {.46f,.43f,.39f},  0, 0},
     {"Coal ore",  21, 11, 2,   0, Tool::pick,   Material::air,       {.47f,.49f,.48f},  0, 0},
+    {"Wood planks", 6,8,1,0,Tool::axe,Material::air,{.53f,.37f,.21f},0,0},
+    {"Crafting table",8,10,1,0,Tool::axe,Material::air,{.58f,.35f,.18f},0,0},
+    {"Chest",8,10,1,0,Tool::axe,Material::air,{.62f,.38f,.15f},0,0},
+    {"Furnace",24,14,2,0,Tool::pick,Material::air,{.36f,.35f,.34f},0,0},
+    {"Furnace cooking",24,14,2,0,Tool::pick,Material::air,{.95f,.53f,.23f},.76f,8},
+    {"Door",6,8,1,0,Tool::axe,Material::air,{.55f,.34f,.18f},0,0},
+    {"Open door",6,8,1,0,Tool::axe,Material::air,{.55f,.34f,.18f},0,0},
+    {"Ladder",2,4,0,0,Tool::axe,Material::air,{.56f,.40f,.24f},0,0},
+    {"Wood stairs",6,8,1,0,Tool::axe,Material::air,{.53f,.37f,.21f},0,0},
+    {"Stone stairs",20,12,2,0,Tool::pick,Material::air,{.49f,.50f,.47f},0,0},
+    {"Stone brick",25,14,2,0,Tool::pick,Material::air,{.52f,.51f,.48f},0,0},
+    {"Door",6,8,1,0,Tool::axe,Material::air,{.55f,.34f,.18f},0,0},
+    {"Open door",6,8,1,0,Tool::axe,Material::air,{.55f,.34f,.18f},0,0},
 }};
 
 constexpr const BlockDefinition& block(Material material) { return catalog[int(material)]; }
+
+constexpr bool isDoor(Material m) {
+    return m == Material::door || m == Material::doorOpen ||
+           m == Material::doorUpper || m == Material::doorUpperOpen;
+}
+constexpr bool openDoor(Material m) { return m == Material::doorOpen || m == Material::doorUpperOpen; }
+constexpr bool upperDoor(Material m) { return m == Material::doorUpper || m == Material::doorUpperOpen; }
+constexpr bool stairs(Material m) { return m == Material::woodStairs || m == Material::stoneStairs; }
+constexpr bool solid(Material m) { return m != Material::air && !openDoor(m) && m != Material::ladder; }
 
 constexpr bool falls(Material material) {
     return material == Material::sand || material == Material::gravel;

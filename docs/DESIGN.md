@@ -88,3 +88,9 @@ Hold right-click while carrying a stack and drag across the inventory to place o
 ## 19. Lighting laptop experiment
 
 Ship three Windows x64 ZIPs from one source revision and in one GitHub prerelease. All three have corner ambient occlusion. The variants bake zero, one, or two diffuse reflections. Compare them in the same temporary room and verify desktop rendering and mesh rebuild cost before using the Acer to select the budget.
+
+## 20. Graphics menu and early survival
+
+Pause includes Graphics settings for Basic (direct), Nice (ambient occlusion), Pretty (one reflection), and Fancy (two reflections) plus Low, Medium and High view distance. F3 starts a temporary daytime cycle for endgame testing. It broadens daylight visibility and suppresses the flashlight during daylight. Normal gameplay begins in perpetual night.
+
+Personal crafting uses 2 × 2 and placed tables provide 3 × 3. Right-click interaction takes its shot before placement. Double chests share both inventories. Furnaces convert logs to Charcoal and Cobblestone to Stone. Wood-based fuels smelt one item, Coal and Charcoal smelt eight. The furnace emits when cooking. Initial tools use wood and cobblestone recipe tiers. Fall damage begins at four blocks and scales by one heart per additional block. The flashlight has a wider, stronger beam and jump height clears one block.

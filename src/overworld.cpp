@@ -24,9 +24,9 @@ std::uint32_t read(std::istream& in) {
     }
     return result;
 }
-bool wanted(ChunkKey key, ChunkKey first) {
-    return key.x >= first.x && key.x < first.x + Overworld::windowSize &&
-           key.z >= first.z && key.z < first.z + Overworld::windowSize;
+bool wanted(ChunkKey key, ChunkKey first, int size) {
+    return key.x >= first.x && key.x < first.x + size &&
+           key.z >= first.z && key.z < first.z + size;
 }
 }
 
@@ -131,23 +131,24 @@ void Overworld::run() {
     }
 }
 
-std::optional<ChunkKey> Overworld::tick(ChunkKey center) {
+std::optional<ChunkKey> Overworld::tick(ChunkKey center, int size) {
     std::optional<std::pair<ChunkKey, TerrainColumn>> ready;
     {
         const std::scoped_lock lock(mutex_);
         if (failure_) std::rethrow_exception(failure_);
         ready.swap(ready_);
     }
-    if (lastCenter_ == center && active_.size() == windowSize * windowSize && !ready) return std::nullopt;
+    if (lastCenter_ == center && lastSize_ == size && active_.size() == std::size_t(size * size) && !ready) return std::nullopt;
     if (lastCenter_) {
         if (center.x != lastCenter_->x) leadX_ = center.x > lastCenter_->x;
         if (center.z != lastCenter_->z) leadZ_ = center.z > lastCenter_->z;
     }
     lastCenter_ = center;
-    constexpr int half = windowSize / 2;
+    lastSize_ = size;
+    const int half = size / 2;
     const ChunkKey first{center.x - half + int(leadX_), center.z - half + int(leadZ_)};
     std::optional<ChunkKey> activated;
-    if (ready && wanted(ready->first, first)) {
+    if (ready && wanted(ready->first, first, size)) {
         const auto key = ready->first;
         active_.emplace(key, std::move(ready->second));
         activated = key;
@@ -155,7 +156,7 @@ std::optional<ChunkKey> Overworld::tick(ChunkKey center) {
     }
     for (auto it = active_.begin(); it != active_.end();) {
         const auto key = it->first;
-        if (wanted(key, first)) {
+        if (wanted(key, first, size)) {
             ++it;
             continue;
         }
@@ -168,8 +169,8 @@ std::optional<ChunkKey> Overworld::tick(ChunkKey center) {
 
     std::optional<ChunkKey> next;
     int nearest = std::numeric_limits<int>::max();
-    for (int z = first.z; z < first.z + windowSize; ++z) {
-        for (int x = first.x; x < first.x + windowSize; ++x) {
+    for (int z = first.z; z < first.z + size; ++z) {
+        for (int x = first.x; x < first.x + size; ++x) {
             const int distance = (center.x - x) * (center.x - x) + (center.z - z) * (center.z - z);
             if (distance >= nearest || active_.contains({x, z})) continue;
             nearest = distance;
