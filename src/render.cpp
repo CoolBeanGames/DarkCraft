@@ -95,10 +95,12 @@ void SceneRenderer::rebuild(const World& world) {
             constexpr float uv[4][2]{{0,0},{0,1},{1,1},{1,0}};
             for (int i = 0; i < 4; ++i) {
                 const auto& corner = vertices[side][i];
+                const auto normal = neighbors[side];
+                glNormal3f(float(normal.x), float(normal.y), float(normal.z));
                 const Vec3 p{float(cell.x + corner[0]), float(cell.y + corner[1]), float(cell.z + corner[2])};
                 const float lightNearEntry = std::clamp(1.f - p.z / 20.f, 0.f, 1.f);
-                Color light{.13f + lightNearEntry * .9f, .15f + lightNearEntry * .8f,
-                            .18f + lightNearEntry * .68f};
+                Color light{.015f + lightNearEntry * .46f, .017f + lightNearEntry * .4f,
+                            .021f + lightNearEntry * .35f};
                 for (const auto& source : emitters) {
                     const float dx = p.x - source.cell.x - .5f;
                     const float dy = p.y - source.cell.y - .5f;
@@ -122,7 +124,7 @@ void SceneRenderer::rebuild(const World& world) {
 }
 
 void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
-                         const char* overlay, const char* status, bool detailed) const {
+                         const char* overlay, const char* status, bool detailed, bool flashlight) const {
     glViewport(0, 0, width, height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glMatrixMode(GL_PROJECTION);
@@ -132,6 +134,21 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glFrustum(-right, right, -top, top, .08, 64);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
+    if (flashlight) {
+        constexpr GLfloat origin[]{0, 0, 0, 1};
+        constexpr GLfloat direction[]{0, 0, -1};
+        constexpr GLfloat beam[]{1.f, .92f, .75f, 1.f};
+        constexpr GLfloat dark[]{0, 0, 0, 1};
+        glLightModelfv(GL_LIGHT_MODEL_AMBIENT, dark);
+        glLightfv(GL_LIGHT0, GL_POSITION, origin);
+        glLightfv(GL_LIGHT0, GL_SPOT_DIRECTION, direction);
+        glLightfv(GL_LIGHT0, GL_DIFFUSE, beam);
+        glMaterialfv(GL_FRONT, GL_AMBIENT, dark);
+        glMaterialfv(GL_FRONT, GL_DIFFUSE, beam);
+        glLightf(GL_LIGHT0, GL_SPOT_CUTOFF, 31.f);
+        glLightf(GL_LIGHT0, GL_SPOT_EXPONENT, 20.f);
+        glLightf(GL_LIGHT0, GL_QUADRATIC_ATTENUATION, .022f);
+    }
     glRotatef(-pitch, 1, 0, 0);
     glRotatef(-yaw, 0, 1, 0);
     glScalef(-1, 1, -1);
@@ -140,9 +157,23 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glEnable(GL_CULL_FACE);
     glEnable(GL_FOG);
     glFogi(GL_FOG_MODE, GL_LINEAR);
-    glFogf(GL_FOG_START, 6.f);
-    glFogf(GL_FOG_END, 34.f);
+    glFogf(GL_FOG_START, 4.f);
+    glFogf(GL_FOG_END, 14.f);
     glCallList(mesh_);
+    if (flashlight) {
+        glEnable(GL_LIGHTING);
+        glEnable(GL_LIGHT0);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glDepthMask(GL_FALSE);
+        glDepthFunc(GL_EQUAL);
+        glCallList(mesh_);
+        glDepthFunc(GL_LESS);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+        glDisable(GL_LIGHT0);
+        glDisable(GL_LIGHTING);
+    }
     glDisable(GL_FOG);
     glDisable(GL_CULL_FACE);
     glDisable(GL_DEPTH_TEST);

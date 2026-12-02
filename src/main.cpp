@@ -43,7 +43,7 @@ struct Player {
                            Vec3{0, 0, (c * forward + s * sideways) * speed}}) {
             if (!world.overlaps(feet + delta)) feet = feet + delta;
         }
-        if (jump && world.overlaps(feet + Vec3{0, -.06f, 0})) verticalSpeed = 5.4f;
+        if (jump && world.overlaps(feet + Vec3{0, -.06f, 0})) verticalSpeed = 6.25f;
         verticalSpeed = std::max(-18.f, verticalSpeed - 17.f * step);
         const auto next = feet + Vec3{0, verticalSpeed * step, 0};
         if (world.overlaps(next)) verticalSpeed = 0;
@@ -53,6 +53,7 @@ struct Player {
 
 struct Input {
     bool captured = false, detailed = true, dig = false, place = false, torch = false, capture = false; unsigned bugCaptures = 0;
+    bool flashlight = true;
     POINT center{};
 } input;
 
@@ -90,6 +91,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
     case WM_KEYDOWN:
         if (lparam & (1L << 30)) return 0;
         if (wparam == VK_ESCAPE) releaseMouse();
+        if (wparam == 'F') input.flashlight = !input.flashlight;
         if (wparam == VK_F3) input.detailed = !input.detailed;
         if (wparam == VK_F1) ++input.bugCaptures;
         if (wparam == VK_F12) input.capture = true;
@@ -188,7 +190,16 @@ constexpr View views[]{
     {{20.5f,1,42.f},0,-1,"growth.png"}
 };
 
+bool canClearBlock() {
+    World test;
+    test.set({20, 1, 9}, Material::ironstone);
+    Player player;
+    for (int i = 0; i < 42; ++i) player.move(test, 1.f, 0.f, i == 0);
+    return player.feet.z > 9.f && player.feet.y >= 2.f;
+}
+
 int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output) {
+    if (benchmark && !canClearBlock()) throw std::runtime_error("Jump could not clear a full block.");
     Window window;
     window.open(instance, benchmark);
     World world;
@@ -262,14 +273,32 @@ int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output)
             input.dig = input.place = input.torch = false;
         }
 
+        const bool flashlightComparison = benchmark && (frame == 820 || frame == 821);
+        if (flashlightComparison) {
+            player.feet = {20.5f, 1.f, 27.5f};
+            player.yaw = 90;
+            player.pitch = 0;
+            if (frame == 821) SendMessageW(window.handle, WM_KEYDOWN, 'F', 0);
+        }
+
         char title[120], diagnostics[180];
         std::snprintf(title, sizeof(title), "DARKCRAFT   %.0f FPS   %.2f ms", fps, frameMs);
         std::snprintf(diagnostics, sizeof(diagnostics), "WORKING SET %.0f MiB   SEED %u   XYZ %.1f %.1f %.1f",
                       ram, World::defaultSeed, player.feet.x, player.feet.y, player.feet.z);
         renderer.draw(player.eye(), player.yaw, player.pitch, width, height, window.font,
-                      title, notice.empty() ? diagnostics : notice.c_str(), input.detailed);
+                      title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight);
 
+        if (flashlightComparison) {
+            captureFailed |= !saveFrame(output / (input.flashlight ? "flashlight-on.png" : "flashlight-off.png"),
+                                        width, height);
+            if (frame == 821) SendMessageW(window.handle, WM_KEYDOWN, 'F', 0);
+        }
         if (benchmark && frame >= 60 && frame < 600) frameTimes.push_back(elapsed * 1000.);
+        if (flashlightComparison) {
+            captureFailed |= !saveFrame(output / (input.flashlight ? "flashlight-on.png" : "flashlight-off.png"),
+                                        width, height);
+            if (frame == 821) SendMessageW(window.handle, WM_KEYDOWN, 'F', 0);
+        }
         if (benchmark && frame >= 600 && frame % 150 == 60) {
             const auto& view = views[(frame / 150) % std::size(views)];
             captureFailed |= !saveFrame(output / view.filename, width, height);
