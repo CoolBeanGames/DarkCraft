@@ -9,3 +9,5 @@
 | Verification | tests/world_tests.cpp, --benchmark | CTest covers world invariants. The benchmark checks one-block jump clearance, captures four camera views and exercises F1 twice in a sandboxed output directory. |
 
 Keep platform and GPU types out of the voxel library. Before scaling, move edits to chunk-local meshes and lighting to cached propagation. Recording will consume supplied game frames through an isolated encoder. See PARALLEL.md.
+
+Indoor and overworld rendering must share the same darkness, short blackout range, local-light falloff and flashlight behavior. Exterior scene generation must not introduce a separate sky-light or visibility baseline. Verify parity once outdoor terrain is playable.

@@ -61,4 +61,4 @@ For every milestone: build and run, test relevant functionality, benchmark, insp
 
 ## 14. Playtest decisions
 
-The first-person jump must clear a full block. The current fallback view fades fully to black at 14 blocks of camera depth. The temporary camera flashlight starts enabled and is toggled with F. It will become an equipped item when inventory supports it. The planned sparse distant-light experiment remains a later milestone.
+The first-person jump must clear a full block. The current fallback view fades fully to black at 14 blocks of camera depth. The temporary camera flashlight starts enabled and is toggled with F. It will become an equipped item when inventory supports it. Apply the same lighting model indoors and throughout the outdoor overworld. The overworld stays permanently dark, with the same short fade to pure black, local light falloff and flashlight behavior. Leaving an interior does not add sky fill or extend visibility. The planned sparse distant-light experiment remains a later milestone for selected bright sources.
