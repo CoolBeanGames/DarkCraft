@@ -8,11 +8,19 @@
 namespace darkcraft {
 class SceneRenderer {
 public:
+    ~SceneRenderer();
     void rebuild(const World& world);
+    void update(const World& world, Vec3 eye, std::unordered_set<ChunkKey, ChunkHash> dirty);
     void draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
               const char* overlay, const char* status, bool detailed, bool flashlight, const Hotbar& hotbar, float health) const;
 private:
     unsigned mesh_ = 0;
+    std::unordered_map<ChunkKey, unsigned, ChunkHash> meshes_;
+    std::unordered_set<ChunkKey, ChunkHash> pending_;
+    void initTextures();
+    void compile(unsigned mesh, const std::vector<Face>& faces,
+                 const std::vector<LightSource>& lights, int originX, int originZ) const;
+    void drawMeshes(Vec3 eye, int referenceX, int referenceZ) const;
     unsigned textures_[int(Material::count)]{};
 };
 

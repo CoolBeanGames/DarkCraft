@@ -1,10 +1,12 @@
 # DarkCraft
 
-A native Windows voxel survival prototype. The first playable build includes first-person movement, block editing, torch blocks and a short-range flashlight.
+A native Windows voxel survival prototype. The game opens in a permanently dark overworld with streamed desert, plains and forest terrain, mountains, caves and trees. The original archive is available through `--interior`.
 
 ## Play
 
-From the repository root, launch `out/playable/Release/DarkCraft.exe` if the local build is available. Click to capture the mouse. WASD moves, Space jumps, and Esc releases the mouse. Left click breaks blocks, right click places masonry, and middle click places a torch block. F toggles the flashlight. F1 queues a bug report, F3 toggles expanded diagnostics, and F12 saves a progress screenshot.
+Launch `out/playable/Release/DarkCraft.exe`. Click to capture the mouse. WASD moves, Space jumps, and Esc releases the mouse. Hold left click to mine. Press **1 through 0** or scroll to choose a hotbar slot. Right click places a block from the selected stack. Mined blocks stack by type, and depleted slots clear. A new overworld starts with slate, timber and torches.
+
+Press F to toggle the flashlight, F1 to queue a bug report, F3 to toggle expanded diagnostics, or F12 to save a screenshot. Overworld chunks and your player checkpoint are stored under `%LOCALAPPDATA%/DarkCraft/saves/overworld-7241`.
 
 ## Build and verify
 
@@ -18,10 +20,6 @@ ctest --test-dir out/playable -C Release --output-on-failure
 Start-Process out/playable/Release/DarkCraft.exe
 ```
 
-Run `DarkCraft.exe --benchmark dev/reports/benchmark/screenshots` for deterministic 1080p views, a one-block jump check, two F1 reports in an isolated folder, and frame statistics.
+Run `DarkCraft.exe --benchmark dev/reports/benchmark/screenshots` for an isolated 1080p overworld smoke test, screenshots and frame statistics. Use `--benchmark-interior` for the archive.
 
 See [architecture](docs/BLUEPRINT.md), [handoff](docs/HANDOFF.md) and [design](docs/DESIGN.md).
-
-## Hotbar
-
-Hold left click to mine. Mined blocks stack by type. Press 1 through 0 or scroll to select a slot. Right click places a block from the selected stack. A depleted stack clears its slot.

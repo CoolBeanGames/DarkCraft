@@ -62,3 +62,9 @@ For every milestone: build and run, test relevant functionality, benchmark, insp
 ## 14. Playtest decisions
 
 The first-person jump must clear a full block. The current fallback view fades fully to black at 14 blocks of camera depth. The temporary camera flashlight starts enabled and is toggled with F. It will become an equipped item when inventory supports it. Apply the same lighting model indoors and throughout the outdoor overworld. The overworld stays permanently dark, with the same short fade to pure black, local light falloff and flashlight behavior. Leaving an interior does not add sky fill or extend visibility. The planned sparse distant-light experiment remains a later milestone for selected bright sources.
+
+## 15. Inventory and overworld milestone
+
+Use ten hotbar slots selected by 1 through 0 or scroll. Destroyed blocks add a matching stack item. Placing spends an item and clears an exhausted slot. Shared definitions own mass, base durability, resistance, preferred tools or held-block bonuses, contact damage and light properties. Individual cells retain sparse health and stress overrides.
+
+Default play opens an on-demand seeded overworld. Generate 8 × 8-block columns with desert, plains, forest, mountains, caves and varied trees. Sea level is Y 0, solid terrain can reach Y −64, and Y 128 is the invisible exclusive ceiling. Keep up to 64 columns in an 8 × 8 resident window with a four-column lead in the travel direction. Save generated columns and edits, and read them back on return. Oceans and other water features are later work.

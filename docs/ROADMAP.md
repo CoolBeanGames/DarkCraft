@@ -1,9 +1,7 @@
 # Roadmap
 
-1. **Implemented** — Native C++ window, first-person collision and one-block jumping, editable voxel demo, FPS diagnostics and deterministic screenshot capture.
-2. **In progress** — Prototype torch lighting, short-range black fog, flashlight and F1 capture are playable. F2 recording, cached lighting, torch fuel and equipment integration are pending.
-3. **Planned** — Prototype structural integrity with reproducible load and fracture cases.
-4. **Planned** — Expand chunk streaming, terrain, caves, trees, structures, sparse distant lighting, crafting and persistence.
-5. **Planned** — Integrate survival, storms, ordinary monsters and systemic haunting.
-
-Visual direction includes wet dark masonry, tight passages with timber shelving, weathered pale stone with rust accents, and restrained cyan cave growth. Build original arrangements and textures.
+1. **Implemented** — Native C++ window, first-person movement and collision, one-block jumping, shared block metadata, local durability and stress, editable blocks, hotbar, FPS and F1 capture.
+2. **Implemented** — Persistent streamed overworld with desert, plains, forest, mountains, caves, trees and the same short blackout range as the archive.
+3. **In progress** — F2 recording backend and integration. The camera flashlight predates equipment. Torch fuel and cached light propagation remain planned.
+4. **Planned** — Prototype structural integrity with reproducible load and fracture cases.
+5. **Planned** — Extend world features with water, procedural structures, distant illuminated visibility, crafting, storms, survival and systemic haunting.

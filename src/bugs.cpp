@@ -32,7 +32,8 @@ std::string captureBug(const BugContext& context, const std::filesystem::path& r
         report << "{\n  \"schema\": 1,\n  \"id\": \"" << id
                << "\",\n  \"utc\": \"" << std::put_time(&utc, "%Y-%m-%dT%H:%M:%SZ")
                << "\",\n  \"build\": \"" << DARKCRAFT_BUILD << "\",\n  \"seed\": " << World::defaultSeed
-               << ",\n  \"world\": \"first-playable\",\n  \"status\": \"new\",\n  \"severity\": null,"
+               << ",\n  \"world\": \"" << (context.outdoors ? "overworld-7241" : "first-playable")
+               << "\",\n  \"status\": \"new\",\n  \"severity\": null,"
                << "\n  \"position\": [" << context.feet.x << ", " << context.feet.y << ", " << context.feet.z
                << "],\n  \"yaw\": " << context.yaw << ",\n  \"pitch\": " << context.pitch
                << ",\n  \"width\": " << context.width << ",\n  \"height\": " << context.height

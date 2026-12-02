@@ -1,16 +1,17 @@
 #pragma once
 
-#include "blocks.hpp"
+#include "overworld.hpp"
 
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <memory>
 #include <vector>
 #include <unordered_map>
 
 namespace darkcraft {
 struct Vec3 {
-    float x, y, z;
+    double x, y, z;
     Vec3 operator+(Vec3 other) const { return {x + other.x, y + other.y, z + other.z}; }
     Vec3 operator*(float scale) const { return {x * scale, y * scale, z * scale}; }
 };
@@ -31,6 +32,7 @@ struct Face {
     int side;
     Material material;
 };
+struct LightSource { Cell cell; Material material; };
 struct Hit { Cell block; Cell adjacent; };
 inline constexpr std::array<Cell, 6> neighbors{{
     {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
@@ -41,6 +43,16 @@ public:
     static constexpr int width = 40, height = 16, depth = 52;
     static constexpr std::uint32_t defaultSeed = 7241;
     explicit World(std::uint32_t seed = defaultSeed);
+    World(std::filesystem::path saveRoot, std::uint32_t seed = defaultSeed);
+    bool outdoors() const { return bool(overworld_); }
+    bool loaded(ChunkKey key) const;
+    std::size_t activeCount() const;
+    void stream(Vec3 feet);
+    void flushOne();
+    void flush();
+    std::unordered_set<ChunkKey, ChunkHash> takeMeshChanges();
+    std::vector<Face> exposedFaces(ChunkKey key) const;
+    std::vector<LightSource> lightsNear(ChunkKey key) const;
     Material get(Cell cell) const;
     bool set(Cell cell, Material material);
     bool overlaps(Vec3 feet) const;
@@ -54,7 +66,11 @@ public:
 private:
     std::array<Material, width * height * depth> blocks_{};
     std::unordered_map<Cell, BlockState, CellHash> states_;
-    static bool contains(Cell cell);
+    std::unique_ptr<Overworld> overworld_;
+    std::unordered_map<Cell, Material, CellHash> lights_;
+    bool contains(Cell cell) const;
+    static int localIndex(Cell cell, ChunkKey key);
+    void writeState(Cell cell, BlockState state);
     static int index(Cell cell);
 };
 }

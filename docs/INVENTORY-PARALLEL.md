@@ -1,5 +1,0 @@
-# Parallel agent prompt
-
-Use a separate worktree from the pushed inventory milestone on branch `codex/terrain-generation`. Read AGENTS.md and docs/BLUEPRINT.md. Implement a deterministic, graphics-free terrain generator only in `src/terrain.hpp`, `src/terrain.cpp` and `tests/terrain/`. Own no other files. Use catalog material IDs from src/blocks.hpp. Generate signed 8 × 8 columns, y −64 through 127, using world-space seed and coordinates. Include desert, plains, forest, mountains, connected caves and multiple tree shapes that match across chunk seams. Land should be navigable near spawn and sea level should be reserved at zero. Provide a standalone CMake test harness for determinism, signed boundaries, biome variation and trees crossing a border. Commit and push the verified module. Report the SHA and API. Coordinate before integration because the primary agent owns streaming, renderer, save format and game shell.
-
-This handoff applies while the terrain module is unclaimed. Once the integrated generator is on the shared branch, use the independent F2 work in PARALLEL.md.

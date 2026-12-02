@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
 project(DarkCraft LANGUAGES CXX)
 
-add_library(voxel src/world.cpp)
+find_package(Threads REQUIRED)
+add_library(voxel src/world.cpp src/terrain.cpp src/overworld.cpp)
+target_link_libraries(voxel PRIVATE Threads::Threads)
 target_include_directories(voxel PUBLIC src)
 target_compile_features(voxel PUBLIC cxx_std_20)
 
@@ -21,4 +23,7 @@ if(BUILD_TESTING)
     add_executable(inventory_tests tests/inventory_tests.cpp)
     target_link_libraries(inventory_tests PRIVATE voxel)
     add_test(NAME inventory COMMAND inventory_tests)
+    add_executable(overworld_tests tests/overworld_tests.cpp)
+    target_link_libraries(overworld_tests PRIVATE voxel)
+    add_test(NAME overworld COMMAND overworld_tests)
 endif()

@@ -73,19 +73,59 @@ void print(unsigned font, int x, int y, const char* text) {
 }
 }
 
-void SceneRenderer::rebuild(const World& world) {
-    if (!mesh_) {
-        mesh_ = glGenLists(1);
-        glGenTextures(int(Material::count), textures_);
-        for (int material = 1; material < int(Material::count); ++material)
-            createTexture(textures_[material], material);
-    }
-    auto faces = world.exposedFaces();
-    std::vector<Face> emitters;
-    for (const auto& face : faces)
-        if (face.side == 2 && block(face.material).emission > 0) emitters.push_back(face);
+SceneRenderer::~SceneRenderer() {
+    if (mesh_) glDeleteLists(mesh_, 1);
+    for (const auto& [key, mesh] : meshes_) glDeleteLists(mesh, 1);
+    if (textures_[0]) glDeleteTextures(int(Material::count), textures_);
+}
 
-    glNewList(mesh_, GL_COMPILE);
+void SceneRenderer::initTextures() {
+    if (textures_[0]) return;
+    glGenTextures(int(Material::count), textures_);
+    for (int material = 1; material < int(Material::count); ++material)
+        createTexture(textures_[material], material);
+}
+
+void SceneRenderer::rebuild(const World& world) {
+    initTextures();
+    if (world.outdoors()) return;
+    if (!mesh_) mesh_ = glGenLists(1);
+    compile(mesh_, world.exposedFaces(), world.lightsNear({}), 0, 0);
+}
+
+void SceneRenderer::update(const World& world, Vec3 eye, std::unordered_set<ChunkKey, ChunkHash> dirty) {
+    if (!world.outdoors()) return;
+    for (const auto key : dirty) {
+        if (world.loaded(key)) pending_.insert(key);
+        else {
+            pending_.erase(key);
+            const auto found = meshes_.find(key);
+            if (found != meshes_.end()) {
+                glDeleteLists(found->second, 1);
+                meshes_.erase(found);
+            }
+        }
+    }
+
+    const auto player = chunkAt(int(std::floor(eye.x)), int(std::floor(eye.z)));
+    for (int budget = 0; budget < 2 && !pending_.empty(); ++budget) {
+        auto distance = [player](ChunkKey key) {
+            const int dx = key.x - player.x, dz = key.z - player.z;
+            return dx * dx + dz * dz;
+        };
+        const auto next = std::min_element(pending_.begin(), pending_.end(),
+            [&](ChunkKey a, ChunkKey b) { return distance(a) < distance(b); });
+        const auto key = *next;
+        pending_.erase(next);
+        auto& mesh = meshes_[key];
+        if (!mesh) mesh = glGenLists(1);
+        compile(mesh, world.exposedFaces(key), world.lightsNear(key), key.x * chunkSize, key.z * chunkSize);
+    }
+}
+
+void SceneRenderer::compile(unsigned mesh, const std::vector<Face>& faces,
+                            const std::vector<LightSource>& emitters, int originX, int originZ) const {
+    glNewList(mesh, GL_COMPILE);
     glEnable(GL_TEXTURE_2D);
     for (int material = 1; material < int(Material::count); ++material) {
         glBindTexture(GL_TEXTURE_2D, textures_[material]);
@@ -98,14 +138,12 @@ void SceneRenderer::rebuild(const World& world) {
                 const auto& corner = vertices[side][i];
                 const auto normal = neighbors[side];
                 glNormal3f(float(normal.x), float(normal.y), float(normal.z));
-                const Vec3 p{float(cell.x + corner[0]), float(cell.y + corner[1]), float(cell.z + corner[2])};
-                const float lightNearEntry = std::clamp(1.f - p.z / 20.f, 0.f, 1.f);
-                Color light{.015f + lightNearEntry * .46f, .017f + lightNearEntry * .4f,
-                            .021f + lightNearEntry * .35f};
+                const Cell p{cell.x + corner[0], cell.y + corner[1], cell.z + corner[2]};
+                Color light{.015f, .017f, .021f};
                 for (const auto& source : emitters) {
-                    const float dx = p.x - source.cell.x - .5f;
-                    const float dy = p.y - source.cell.y - .5f;
-                    const float dz = p.z - source.cell.z - .5f;
+                    const float dx = float(p.x - source.cell.x) - .5f;
+                    const float dy = float(p.y - source.cell.y) - .5f;
+                    const float dz = float(p.z - source.cell.z) - .5f;
                     const auto& def = block(source.material);
                     const float falloff = def.emission *
                         std::max(0.f, 1.f - std::sqrt(dx*dx + dy*dy + dz*dz) / def.lightRange);
@@ -117,13 +155,31 @@ void SceneRenderer::rebuild(const World& world) {
                 if (block(faceMaterial).emission > 0) light = {1.f, 1.f, 1.f};
                 glColor3f(light.r * shade[side], light.g * shade[side], light.b * shade[side]);
                 glTexCoord2fv(uv[i]);
-                glVertex3f(p.x, p.y, p.z);
+                glVertex3i(p.x - originX, p.y, p.z - originZ);
             }
         }
         glEnd();
     }
     glDisable(GL_TEXTURE_2D);
     glEndList();
+}
+
+void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ) const {
+    if (mesh_) {
+        glCallList(mesh_);
+        return;
+    }
+    for (const auto& [key, mesh] : meshes_) {
+        const int ox = key.x * chunkSize, oz = key.z * chunkSize;
+        const double dx = eye.x - std::clamp(eye.x, double(ox), double(ox + chunkSize));
+        const double dz = eye.z - std::clamp(eye.z, double(oz), double(oz + chunkSize));
+        // The widest supported fog view can see horizontally beyond camera depth.
+        if (dx * dx + dz * dz > 46 * 46) continue;
+        glPushMatrix();
+        glTranslatef(float(ox - referenceX), 0, float(oz - referenceZ));
+        glCallList(mesh);
+        glPopMatrix();
+    }
 }
 
 void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
@@ -155,14 +211,17 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glRotatef(-pitch, 1, 0, 0);
     glRotatef(-yaw, 0, 1, 0);
     glScalef(-1, 1, -1);
-    glTranslatef(-eye.x, -eye.y, -eye.z);
+    const auto key = chunkAt(int(std::floor(eye.x)), int(std::floor(eye.z)));
+    const int referenceX = mesh_ ? 0 : key.x * chunkSize;
+    const int referenceZ = mesh_ ? 0 : key.z * chunkSize;
+    glTranslatef(float(referenceX - eye.x), float(-eye.y), float(referenceZ - eye.z));
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
     glEnable(GL_FOG);
     glFogi(GL_FOG_MODE, GL_LINEAR);
     glFogf(GL_FOG_START, 4.f);
     glFogf(GL_FOG_END, 14.f);
-    glCallList(mesh_);
+    drawMeshes(eye, referenceX, referenceZ);
     if (flashlight) {
         glEnable(GL_LIGHTING);
         glEnable(GL_LIGHT0);
@@ -170,7 +229,7 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         glBlendFunc(GL_ONE, GL_ONE);
         glDepthMask(GL_FALSE);
         glDepthFunc(GL_EQUAL);
-        glCallList(mesh_);
+        drawMeshes(eye, referenceX, referenceZ);
         glDepthFunc(GL_LESS);
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);

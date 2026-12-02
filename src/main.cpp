@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <fstream>
 #include <numeric>
+#include <locale>
 #include <numbers>
 #include <stdexcept>
 #include <string>
@@ -105,6 +106,8 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         if (wparam == VK_ESCAPE) releaseMouse();
         if (wparam >= '0' && wparam <= '9')
             input.selected = wparam == '0' ? 9 : int(wparam - '1');
+        if (wparam >= VK_NUMPAD0 && wparam <= VK_NUMPAD9)
+            input.selected = wparam == VK_NUMPAD0 ? 9 : int(wparam - VK_NUMPAD1);
         if (wparam == 'F') input.flashlight = !input.flashlight;
         if (wparam == VK_F3) input.detailed = !input.detailed;
         if (wparam == VK_F1) ++input.bugCaptures;
@@ -194,7 +197,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
         if (world.damage(hit->block, miningDamage(target, Tool::hand, held))) {
             player.hotbar.add(target);
             notice.clear();
-            renderer.rebuild(world);
+            if (!world.outdoors()) renderer.rebuild(world);
         }
         return;
     }
@@ -207,16 +210,155 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
     }
     player.hotbar.consume();
     notice.clear();
-    renderer.rebuild(world);
+    if (!world.outdoors()) renderer.rebuild(world);
 }
 
 struct View { Vec3 feet; float yaw, pitch; const char* filename; };
-constexpr View views[]{
+constexpr View interiorViews[]{
     {{20.5f,1,8.5f},0,8,"entry.png"},
     {{20.5f,1,17.f},-15,2,"causeway.png"},
     {{21.5f,1,32.f},22,5,"archive.png"},
     {{20.5f,1,42.f},0,-1,"growth.png"}
 };
+
+constexpr View outdoorViews[]{
+    {{-2.5,8,.5},0,12,"spawn-tree.png"},
+    {{.5,8,-.5},-18,-12,"plains.png"},
+    {{4.5,8,1.5},53,-7,"shelter.png"},
+    {{4.5,8,1.5},53,0,"overworld-night.png"}
+};
+
+std::filesystem::path userData() {
+    const DWORD size = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
+    if (size == 0) throw std::runtime_error("Could not locate the Windows user data folder.");
+    std::wstring folder(size, L'\0');
+    const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", folder.data(), size);
+    if (length == 0 || length >= size) throw std::runtime_error("Could not resolve the Windows user data folder.");
+    folder.resize(length);
+    return std::filesystem::path(folder) / "DarkCraft";
+}
+
+class SaveLock {
+public:
+    explicit SaveLock(const std::filesystem::path& root) {
+        std::filesystem::create_directories(root);
+        const auto path = root / L"world.lock";
+        handle_ = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (handle_ == INVALID_HANDLE_VALUE)
+            throw std::runtime_error("Could not open the overworld save. Close any other DarkCraft window.");
+    }
+    ~SaveLock() { CloseHandle(handle_); }
+    SaveLock(const SaveLock&) = delete;
+    SaveLock& operator=(const SaveLock&) = delete;
+private:
+    HANDLE handle_ = INVALID_HANDLE_VALUE;
+};
+
+void loadPlayer(const std::filesystem::path& root, Player& player) {
+    const auto path = root / "player.txt";
+    if (!std::filesystem::exists(path)) return;
+    std::ifstream in(path);
+    in.imbue(std::locale::classic());
+    int version = 0, selected = 0, flashlight = 0;
+    Player saved;
+    if (!(in >> version >> saved.feet.x >> saved.feet.y >> saved.feet.z >>
+          saved.yaw >> saved.pitch >> saved.health >> selected >> flashlight) || version != 1 ||
+        !std::isfinite(saved.feet.x) || !std::isfinite(saved.feet.y) || !std::isfinite(saved.feet.z) ||
+        !std::isfinite(saved.yaw) || !std::isfinite(saved.pitch) || !std::isfinite(saved.health) ||
+        std::abs(saved.feet.x) >= Overworld::horizontalLimit || std::abs(saved.feet.z) >= Overworld::horizontalLimit ||
+        saved.feet.y < minY || saved.feet.y >= maxY || std::abs(saved.pitch) > 89 ||
+        saved.health < 0 || saved.health > 100 || selected < 0 || selected >= Hotbar::slots ||
+        (flashlight != 0 && flashlight != 1))
+        throw std::runtime_error("Invalid player save.");
+    for (int i = 0; i < Hotbar::slots; ++i) {
+        int id = 0;
+        unsigned count = 0;
+        if (!(in >> id >> count) || id < 0 || id >= int(Material::count) ||
+            ((id == 0) != (count == 0)))
+            throw std::runtime_error("Invalid hotbar in player save.");
+        saved.hotbar.restore(i, {Material(id), count});
+    }
+    saved.hotbar.select(selected);
+    player = std::move(saved);
+    input.selected = selected;
+    input.flashlight = flashlight != 0;
+}
+
+void savePlayer(const std::filesystem::path& root, const Player& player) {
+    const auto temporary = root / "player.tmp";
+    std::ofstream out(temporary);
+    out.imbue(std::locale::classic());
+    out.precision(17);
+    out << 1 << ' ' << player.feet.x << ' ' << player.feet.y << ' ' << player.feet.z << ' '
+        << player.yaw << ' ' << player.pitch << ' ' << player.health << ' ' << player.hotbar.selected()
+        << ' ' << int(input.flashlight) << '\n';
+    for (const auto& stack : player.hotbar.stacks())
+        out << int(stack.material) << ' ' << stack.count << '\n';
+    out.close();
+    if (!out) throw std::runtime_error("Could not write the player save.");
+    std::filesystem::rename(temporary, root / "player.txt");
+}
+
+void verifyPlayerCheckpoint(const std::filesystem::path& root) {
+    Player source;
+    source.feet = {-2.25, 8, 5.75};
+    source.hotbar.select(3);
+    source.hotbar.restore(3, {Material::timber, 2});
+    savePlayer(root, source);
+    source.hotbar.consume();
+    savePlayer(root, source);
+
+    Player restored;
+    loadPlayer(root, restored);
+    input.selected = 0;
+    if (restored.feet.x != source.feet.x || restored.feet.z != source.feet.z ||
+        restored.hotbar.selected() != 3 || restored.hotbar.selectedStack().material != Material::timber ||
+        restored.hotbar.selectedStack().count != 1)
+        throw std::runtime_error("Player checkpoint did not round-trip through disk.");
+}
+
+void verifyPlayControls(HWND window, World& world, SceneRenderer& renderer) {
+    const Cell target{0, 9, 3}, support{0, 9, 4};
+    const auto originalTarget = world.get(target), originalSupport = world.get(support);
+    world.set(target, Material::limestone);
+    world.set(support, Material::slate);
+    Player sample;
+    sample.feet = {.5, 8, .5};
+    std::string notice;
+    edit(world, renderer, sample, true, notice);
+    edit(world, renderer, sample, true, notice);
+    if (world.get(target) != Material::air || sample.hotbar.selectedStack().material != Material::limestone ||
+        sample.hotbar.selectedStack().count != 1)
+        throw std::runtime_error("Mining failed to collect the damaged block into a stack.");
+
+    SendMessageW(window, WM_KEYDOWN, '0', 0);
+    if (input.selected != 9) throw std::runtime_error("Zero key did not select slot ten.");
+    SendMessageW(window, WM_MOUSEWHEEL, MAKEWPARAM(0, WORD(-WHEEL_DELTA)), 0);
+    if (input.selected != 0) throw std::runtime_error("Mouse wheel did not wrap to slot one.");
+    sample.hotbar.select(input.selected);
+    edit(world, renderer, sample, false, notice);
+    if (world.get(target) != Material::limestone || sample.hotbar.selectedStack().count != 0 ||
+        sample.hotbar.selectedStack().material != Material::air)
+        throw std::runtime_error("Placement failed to consume and clear the last block.");
+    world.set(target, originalTarget);
+    world.set(support, originalSupport);
+}
+
+void benchmarkShelter(World& world) {
+    for (int z = 3; z <= 8; ++z) {
+        for (int x = 7; x <= 11; ++x) {
+            world.set({x, 11, z}, Material::timber);
+            world.set({x, 7, z}, Material::slate);
+            for (int y = 8; y <= 10; ++y) {
+                if (x != 7 && x != 11 && z != 3 && z != 8) continue;
+                if (z == 3 && x == 9 && y <= 9) continue;
+                world.set({x, y, z}, (x == 7 || x == 11) && (z == 3 || z == 8) ?
+                    Material::timber : Material::slate);
+            }
+        }
+    }
+    world.set({8, 9, 2}, Material::ember);
+}
 
 bool canClearBlock() {
     World test;
@@ -226,27 +368,55 @@ bool canClearBlock() {
     return player.feet.z > 9.f && player.feet.y >= 2.f;
 }
 
-int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output) {
+int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem::path& output) {
     if (benchmark && !canClearBlock()) throw std::runtime_error("Jump could not clear a full block.");
     Window window;
     window.open(instance, benchmark);
-    World world;
+    std::filesystem::path root;
+    std::optional<SaveLock> saveLock;
+    if (!interior) {
+        root = benchmark ? output.parent_path() / "benchmark-world" :
+            userData() / "saves" / "overworld-7241";
+        saveLock.emplace(root);
+    }
+    auto worldStorage = interior ? std::make_unique<World>() : std::make_unique<World>(root);
+    auto& world = *worldStorage;
     Player player;
+    if (world.outdoors()) {
+        player.feet = {.5, surfaceAt(World::defaultSeed, 0, 0) + 1., .5};
+        player.yaw = -22;
+        player.pitch = -8;
+    }
     SceneRenderer renderer;
     renderer.rebuild(world);
+    if (benchmark && world.outdoors()) {
+        const auto deadline = Clock::now() + std::chrono::seconds(20);
+        while (world.activeCount() < Overworld::windowSize * Overworld::windowSize) {
+            if (Clock::now() >= deadline) throw std::runtime_error("Benchmark chunks did not load in time.");
+            world.stream(player.feet);
+            renderer.update(world, player.eye(), world.takeMeshChanges());
+            Sleep(1);
+        }
+        verifyPlayerCheckpoint(root);
+        verifyPlayControls(window.handle, world, renderer);
+        benchmarkShelter(world);
+        renderer.update(world, player.eye(), world.takeMeshChanges());
+    }
+    const auto& views = interior ? interiorViews : outdoorViews;
     auto prior = Clock::now();
-    float accumulator = 0, fps = 0, frameMs = 0, miningCooldown = 0;
+    float accumulator = 0, fps = 0, frameMs = 0, miningCooldown = 0, saveElapsed = 0;
     std::vector<double> frameTimes;
     frameTimes.reserve(600);
     std::size_t frame = 0;
     double ram = memoryMiB();
     bool captureFailed = false;
     std::string notice;
-    if (benchmark) {
-        for (int i = 0; i < 24; ++i) player.hotbar.add(Material::ironstone);
-        for (int i = 0; i < 11; ++i) player.hotbar.add(Material::timber);
-        for (int i = 0; i < 4; ++i) player.hotbar.add(Material::ember);
+    if (benchmark || world.outdoors()) {
+        for (int i = 0; i < 32; ++i) player.hotbar.add(Material::slate);
+        for (int i = 0; i < 24; ++i) player.hotbar.add(Material::timber);
+        for (int i = 0; i < 8; ++i) player.hotbar.add(Material::ember);
     }
+    if (world.outdoors() && !benchmark) loadPlayer(root, player);
     Gdiplus::GdiplusStartupInput startup;
     ULONG_PTR token = 0;
     if (Gdiplus::GdiplusStartup(&token, &startup, nullptr) != Gdiplus::Ok)
@@ -259,7 +429,11 @@ int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output)
     for (;;) {
         MSG message{};
         while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
-            if (message.message == WM_QUIT) return benchmark ? 2 : 0;
+            if (message.message == WM_QUIT) {
+                world.flush();
+                if (world.outdoors() && !benchmark) savePlayer(root, player);
+                return benchmark ? 2 : 0;
+            }
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
@@ -287,6 +461,7 @@ int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output)
             player.yaw = view.yaw;
             player.pitch = view.pitch;
         } else {
+            world.stream(player.feet);
             float forward = 0, sideways = 0;
             if (input.captured) {
                 POINT cursor{};
@@ -310,20 +485,30 @@ int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output)
             }
             if (input.place) edit(world, renderer, player, false, notice);
             input.dig = input.place = false;
+            saveElapsed += elapsed;
+            if (saveElapsed >= .5f) {
+                world.flushOne();
+                saveElapsed = 0;
+            }
         }
+        renderer.update(world, player.eye(), world.takeMeshChanges());
 
         const bool flashlightComparison = benchmark && (frame == 820 || frame == 821);
         if (flashlightComparison) {
-            player.feet = {20.5f, 1.f, 27.5f};
-            player.yaw = 90;
-            player.pitch = 0;
+            player.feet = interior ? Vec3{20.5, 1, 27.5} : Vec3{-2.5, 8, .5};
+            player.yaw = interior ? 90.f : 0.f;
+            player.pitch = interior ? 0.f : 12.f;
             if (frame == 821) SendMessageW(window.handle, WM_KEYDOWN, 'F', 0);
         }
 
+        constexpr const char* biomes[]{"DESERT", "PLAINS", "FOREST"};
+        const int playerX = int(std::floor(player.feet.x)), playerZ = int(std::floor(player.feet.z));
+        const char* location = interior ? "ARCHIVE" : biomes[int(biomeAt(World::defaultSeed, playerX, playerZ))];
+        if (!interior && !world.loaded(chunkAt(playerX, playerZ))) location = "LOADING";
         char title[120], diagnostics[180];
         std::snprintf(title, sizeof(title), "DARKCRAFT   %.0f FPS   %.2f ms", fps, frameMs);
-        std::snprintf(diagnostics, sizeof(diagnostics), "WORKING SET %.0f MiB   SEED %u   XYZ %.1f %.1f %.1f",
-                      ram, World::defaultSeed, player.feet.x, player.feet.y, player.feet.z);
+        std::snprintf(diagnostics, sizeof(diagnostics), "WORKING SET %.0f MiB   CHUNKS %zu   %s   SEED %u   XYZ %.1f %.1f %.1f",
+                      ram, world.activeCount(), location, World::defaultSeed, player.feet.x, player.feet.y, player.feet.z);
         renderer.draw(player.eye(), player.yaw, player.pitch, width, height, window.font,
                       title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight, player.hotbar, player.health);
 
@@ -342,8 +527,8 @@ int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output)
             SendMessageW(window.handle, WM_KEYDOWN, VK_F1, 0);
         if (input.bugCaptures) {
             --input.bugCaptures;
-            const auto root = benchmark ? output.parent_path() / "bug-smoke" : std::filesystem::path("dev/bugs");
-            notice = captureBug({player.feet, player.yaw, player.pitch, fps, frameMs, width, height}, root);
+            const auto root = benchmark ? output.parent_path() / "bug-smoke" : output.parent_path().parent_path() / "bugs";
+            notice = captureBug({player.feet, player.yaw, player.pitch, fps, frameMs, width, height, world.outdoors()}, root);
             if (benchmark) captureFailed |= !notice.ends_with(" captured");
         }
         if (!benchmark && input.capture) {
@@ -360,12 +545,14 @@ int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output)
         SwapBuffers(window.dc);
         ++frame;
         if (benchmark && frame == 1200) {
+            world.flush();
             std::ranges::sort(frameTimes);
             auto percentile = [&](double rank) { return frameTimes[std::size_t(std::ceil(rank * frameTimes.size())) - 1]; };
             const auto total = std::accumulate(frameTimes.begin(), frameTimes.end(), 0.);
             std::ofstream result(output / "benchmark.txt");
             result << "resolution=" << width << 'x' << height << '\n'
                    << "seed=" << World::defaultSeed << '\n'
+                   << "active_chunks=" << world.activeCount() << '\n'
                    << "samples=" << frameTimes.size() << '\n'
                    << "average_fps=" << 1000. * frameTimes.size() / total << '\n'
                    << "p50_ms=" << percentile(.50) << '\n' << "p95_ms=" << percentile(.95) << '\n'
@@ -381,13 +568,24 @@ int run(HINSTANCE instance, bool benchmark, const std::filesystem::path& output)
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     int count = 0;
     auto args = CommandLineToArgvW(GetCommandLineW(), &count);
-    const bool benchmark = count == 3 && std::wstring(args[1]) == L"--benchmark";
-    auto output = std::filesystem::absolute(benchmark ? args[2] : L"dev/reports/manual");
+    const bool interior = (count == 2 && std::wstring_view(args[1]) == L"--interior") ||
+                          (count == 3 && std::wstring_view(args[1]) == L"--benchmark-interior");
+    const bool benchmark = count == 3 && (interior || std::wstring_view(args[1]) == L"--benchmark");
+    const std::filesystem::path requestedOutput = benchmark ? args[2] : L"";
     if (args) LocalFree(args);
+    std::filesystem::path output;
     try {
-        return run(instance, benchmark, output);
+        if (benchmark) output = std::filesystem::absolute(requestedOutput);
+        else {
+            auto folder = std::filesystem::current_path();
+            while (folder != folder.root_path() && !std::filesystem::exists(folder / "docs" / "BLUEPRINT.md"))
+                folder = folder.parent_path();
+            if (folder == folder.root_path()) folder = userData();
+            output = folder / "dev" / "reports" / "manual";
+        }
+        return run(instance, benchmark, interior, output);
     } catch (const std::exception& error) {
-        if (benchmark) {
+        if (benchmark && !output.empty()) {
             std::error_code ec;
             std::filesystem::create_directories(output, ec);
             std::ofstream(output / "error.txt") << error.what();

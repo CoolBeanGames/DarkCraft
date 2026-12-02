@@ -11,26 +11,101 @@ Cell cellAt(Vec3 p) {
 }
 }
 
-bool World::contains(Cell c) {
+bool World::contains(Cell c) const {
+    if (overworld_) {
+        constexpr int limit = Overworld::horizontalLimit;
+        return c.y >= minY && c.y < maxY && c.x >= -limit && c.x < limit && c.z >= -limit && c.z < limit;
+    }
     return c.x >= 0 && c.x < width && c.y >= 0 && c.y < height && c.z >= 0 && c.z < depth;
 }
 
 int World::index(Cell c) { return (c.y * depth + c.z) * width + c.x; }
 
+int World::localIndex(Cell c, ChunkKey key) {
+    return columnIndex(c.x - key.x * chunkSize, c.y, c.z - key.z * chunkSize);
+}
+
+World::World(std::filesystem::path saveRoot, std::uint32_t seed)
+    : overworld_(std::make_unique<Overworld>(std::move(saveRoot), seed)) {}
+
+bool World::loaded(ChunkKey key) const { return overworld_ && overworld_->column(key); }
+std::size_t World::activeCount() const { return overworld_ ? overworld_->activeCount() : 1; }
+void World::stream(Vec3 feet) {
+    if (!overworld_) return;
+    const auto c = cellAt(feet);
+    overworld_->tick(chunkAt(c.x, c.z));
+}
+void World::flushOne() { if (overworld_) overworld_->flushOne(); }
+void World::flush() { if (overworld_) overworld_->flush(); }
+std::unordered_set<ChunkKey, ChunkHash> World::takeMeshChanges() {
+    return overworld_ ? overworld_->takeMeshChanges() : std::unordered_set<ChunkKey, ChunkHash>{};
+}
+
 Material World::get(Cell c) const {
-    return contains(c) ? blocks_[index(c)] : Material::air;
+    if (!contains(c)) return Material::air;
+    if (!overworld_) return blocks_[index(c)];
+    const auto key = chunkAt(c.x, c.z);
+    const auto* column = overworld_->column(key);
+    return column ? column->blocks[localIndex(c, key)] : Material::air;
 }
 
 bool World::set(Cell c, Material material) {
     if (!contains(c) || material >= Material::count) return false;
-    if (blocks_[index(c)] != material) states_.erase(c);
-    blocks_[index(c)] = material;
+    if (!overworld_) {
+        auto& current = blocks_[index(c)];
+        if (current != material) {
+            states_.erase(c);
+            lights_.erase(c);
+            if (block(material).emission > 0) lights_[c] = material;
+            current = material;
+        }
+        return true;
+    }
+
+    const auto key = chunkAt(c.x, c.z);
+    auto* column = overworld_->column(key);
+    if (!column) return false;
+    const int index = localIndex(c, key);
+    auto& current = column->blocks[index];
+    if (current != material) {
+        column->states.erase(index);
+        const bool previousLight = column->lights.erase(index) != 0;
+        const bool newLight = block(material).emission > 0;
+        if (newLight) column->lights.insert(index);
+        current = material;
+        overworld_->markBlockEdit(key, c.x - key.x * chunkSize, c.z - key.z * chunkSize,
+                                 previousLight || newLight);
+    }
     return true;
 }
 
 BlockState World::state(Cell c) const {
-    const auto found = states_.find(c);
-    return found == states_.end() ? BlockState{block(get(c)).maxHealth, 0.f} : found->second;
+    const BlockState fresh{block(get(c)).maxHealth, 0.f};
+    if (!overworld_) {
+        const auto found = states_.find(c);
+        return found == states_.end() ? fresh : found->second;
+    }
+    if (!contains(c)) return fresh;
+    const auto key = chunkAt(c.x, c.z);
+    const auto* column = overworld_->column(key);
+    if (!column) return fresh;
+    const auto found = column->states.find(localIndex(c, key));
+    return found == column->states.end() ? fresh : found->second;
+}
+
+void World::writeState(Cell c, BlockState state) {
+    const bool defaults = state.health == block(get(c)).maxHealth && state.stress == 0;
+    if (!overworld_) {
+        if (defaults) states_.erase(c);
+        else states_[c] = state;
+        return;
+    }
+    const auto key = chunkAt(c.x, c.z);
+    auto* column = overworld_->column(key);
+    const int index = localIndex(c, key);
+    if (defaults) column->states.erase(index);
+    else column->states[index] = state;
+    overworld_->markDirty(key);
 }
 
 bool World::damage(Cell c, float amount) {
@@ -38,7 +113,7 @@ bool World::damage(Cell c, float amount) {
     auto local = state(c);
     local.health -= amount;
     if (local.health <= 0) return set(c, Material::air);
-    states_[c] = local;
+    writeState(c, local);
     return false;
 }
 
@@ -46,8 +121,7 @@ bool World::setStress(Cell c, float amount) {
     if (get(c) == Material::air || !std::isfinite(amount) || amount < 0) return false;
     auto local = state(c);
     local.stress = amount;
-    if (amount == 0 && local.health == block(get(c)).maxHealth) states_.erase(c);
-    else states_[c] = local;
+    writeState(c, local);
     return true;
 }
 
@@ -130,7 +204,7 @@ bool World::overlaps(Vec3 feet) const {
     for (int y = low.y; y <= high.y; ++y)
         for (int z = low.z; z <= high.z; ++z)
             for (int x = low.x; x <= high.x; ++x)
-                if (get({x, y, z}) != Material::air) return true;
+                if ((overworld_ && !loaded(chunkAt(x, z))) || get({x, y, z}) != Material::air) return true;
     return false;
 }
 
@@ -150,24 +224,72 @@ std::vector<Face> World::exposedFaces() const {
     return faces;
 }
 
+std::vector<Face> World::exposedFaces(ChunkKey key) const {
+    const auto* column = overworld_ ? overworld_->column(key) : nullptr;
+    if (!column) return {};
+    const int ox = key.x * chunkSize, oz = key.z * chunkSize;
+    std::vector<Face> faces;
+    faces.reserve(512);
+    for (int y = minY; y < maxY; ++y) {
+        for (int z = 0; z < chunkSize; ++z) {
+            for (int x = 0; x < chunkSize; ++x) {
+                const Material material = column->blocks[columnIndex(x, y, z)];
+                if (material == Material::air) continue;
+                for (int side = 0; side < int(neighbors.size()); ++side) {
+                    const auto n = neighbors[side];
+                    const int nx = x + n.x, ny = y + n.y, nz = z + n.z;
+                    if (ny < minY || ny >= maxY) continue;
+                    const bool internal = nx >= 0 && nx < chunkSize && nz >= 0 && nz < chunkSize;
+                    const Material other = internal ? column->blocks[columnIndex(nx, ny, nz)] :
+                        get({ox + nx, ny, oz + nz});
+                    if (other == Material::air) faces.push_back({{ox + x, y, oz + z}, side, material});
+                }
+            }
+        }
+    }
+    return faces;
+}
+
+std::vector<LightSource> World::lightsNear(ChunkKey key) const {
+    std::vector<LightSource> result;
+    if (!overworld_) {
+        for (const auto& [cell, material] : lights_) result.push_back({cell, material});
+        return result;
+    }
+    for (int dz = -1; dz <= 1; ++dz) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            const ChunkKey neighbor{key.x + dx, key.z + dz};
+            const auto* column = overworld_->column(neighbor);
+            if (!column) continue;
+            for (const int i : column->lights) {
+                const int x = i % chunkSize, z = (i / chunkSize) % chunkSize;
+                result.push_back({{neighbor.x * chunkSize + x, minY + i / (chunkSize * chunkSize),
+                    neighbor.z * chunkSize + z}, column->blocks[i]});
+            }
+        }
+    }
+    return result;
+}
+
 std::optional<Hit> World::trace(Vec3 origin, Vec3 direction, float reach) const {
     Cell cell = cellAt(origin);
     Cell adjacent = cell;
-    const float positions[]{origin.x, origin.y, origin.z};
-    const float components[]{direction.x, direction.y, direction.z};
+    const double positions[]{origin.x, origin.y, origin.z};
+    const double components[]{direction.x, direction.y, direction.z};
     int* coordinates[]{&cell.x, &cell.y, &cell.z};
-    const float infinity = std::numeric_limits<float>::infinity();
-    float crossing[3], stride[3];
+    const double infinity = std::numeric_limits<double>::infinity();
+    double crossing[3], stride[3];
     int step[3];
     for (int axis = 0; axis < 3; ++axis) {
-        const float d = components[axis];
+        const double d = components[axis];
         step[axis] = d < 0 ? -1 : 1;
         crossing[axis] = d == 0 ? infinity :
-            (float(*coordinates[axis] + (d > 0 ? 1 : 0)) - positions[axis]) / d;
+            (double(*coordinates[axis] + (d > 0 ? 1 : 0)) - positions[axis]) / d;
         stride[axis] = d == 0 ? infinity : std::abs(1 / d);
     }
 
     for (;;) {
+        if (overworld_ && !loaded(chunkAt(cell.x, cell.z))) return std::nullopt;
         if (get(cell) != Material::air) return Hit{cell, adjacent};
         int axis = crossing[0] <= crossing[1] ? 0 : 1;
         if (crossing[2] < crossing[axis]) axis = 2;
