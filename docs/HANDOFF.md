@@ -1,7 +1,9 @@
 # Current handoff
 
-Terrain Release source is `13e9306`. Launch `out/terrain-release/Release/DarkCraft.exe`. This build is separate because the earlier executable was locked. The normal overworld reuses its existing save. Explore beyond already-generated chunks to find the new slopes, stone and underground patches. Fresh chunks contain 4–16 coal ore blocks. Coal is stackable and non-placeable. Torch crafting is pending.
+Release source is `31d0ac6`. Launch `out/reach-release/Release/DarkCraft.exe`. The game uses its normal overworld save.
 
-Sand and gravel fall when unsupported. Exposed dirt can gain grass from a horizontally adjacent exposed grass block within one height level. Mining Stone yields Cobblestone, and mining grass yields Dirt. Previously generated slate deposits remain slate. Simulation uses normal chunk edits and checkpoints.
+Mining reaches 9 blocks and placement reaches 6. Torch light spreads 9 blocks, cyan growth 8, and the flashlight fades out at 16. Normal terrain blacks out by 14 blocks. Resident illuminated faces fade out by 42; the world streaming window sets the practical limit. Depth testing and face-to-source visibility keep walls and terrain from revealing hidden lights.
 
-See the local `dev/reports/noisy-terrain/` report for the latest runtime evidence. Check `dev/bugs/` at session start. No user reports were present at the start of this milestone. The Acer remains untested. [Parallel follow-on prompts](PARALLEL.md) cover the encoder and structural prototype.
+Right-drag with a carried stack places one item per compatible slot per gesture. Fast moves cross intermediate slots. The five-slot example ends at 1, 1, 1, 1, 2 with an empty cursor. Ordinary empty-cursor right click still splits a stack.
+
+All three CTests passed. The overworld smoke checks 8.5-block mining, placement limits, the inventory example and distant lighting with and without intervening terrain. Archive and overworld benchmark evidence is local under `dev/reports/long-reach/`. Check `dev/bugs/` at session start. No user reports were present at the start of this milestone. The Acer remains untested.

@@ -14,3 +14,5 @@ Runs used seed 7241, 1920 × 1080 and 540 timed frames across four fixed camera 
 Inventory Release `966f056` used the same warmed 1080p protocol. Overworld measured 1012 FPS, 0.97 / 1.14 / 1.34 ms at p50 / p95 / p99, and 106 MiB. Archive measured 1409 FPS, 0.68 / 0.92 / 1.15 ms, and 97 MiB. The timed sample covers normal world rendering with the hotbar. Menu and two-drop captures run after the timed sample.
 
 Terrain Release `13e9306` measured 722 FPS, 1.28 / 1.82 / 2.51 ms at p50 / p95 / p99, and 124 MiB at 1080p with 64 fresh columns. The terrain and benchmark lighting differ from the previous warmed sample, which recorded 1.34 ms p99. Growing terrain complexity needs a cold streaming and reference Acer comparison.
+
+Reach Release `31d0ac6` measured 872 FPS, 1.13 / 1.29 / 1.43 ms at p50 / p95 / p99, and 109 MiB at 1080p with 64 resident columns. The distant-light pixel checks run after the timing sample. Cold streaming and the Acer remain unmeasured.
