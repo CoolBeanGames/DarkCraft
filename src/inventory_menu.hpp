@@ -95,6 +95,8 @@ private:
 
     template<class Storage>
     static bool discard(Storage& inventory, DropField& drops, Vec3 feet) {
+        if constexpr (requires { inventory.cancelTemplate(); })
+            if(inventory.cancelTemplate()) return true;
         if (!inventory.carried.count) return true;
         if (!drops.spawn(inventory.carried, feet + Vec3{0, .08, 0}, true)) return false;
         inventory.carried = {};

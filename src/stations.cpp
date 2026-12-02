@@ -1,4 +1,5 @@
 #include "stations.hpp"
+#include "creative.hpp"
 
 namespace darkcraft {
 namespace {
@@ -121,6 +122,25 @@ void StationInventory::quickMove(int index) {
 
     auto source = player.at(index);
     if (!source.count) return;
+    if(creative && index<Hotbar::slots) {
+        int target=-1;
+        if(menu.kind==Material::furnace) target=fuelUses(source.item)?1:0;
+        if(menu.kind==Material::chest || menu.kind==Material::hopper)
+            for(bool merge:{true,false}) {
+                for(int i=0;i<menu.count();++i) {
+                    const auto slot=at(i);
+                    if((merge && slot.count && slot.item==source.item && slot.count<stackLimit(source.item)) ||
+                       (!merge && !slot.count)) {target=i;break;}
+                }
+                if(target>=0) break;
+            }
+        if(target>=0) {
+            lift(index,false);
+            deposit(Inventory::slots+target,false);
+            cancelTemplate();
+        }
+        return;
+    }
     if (menu.kind == Material::chest || menu.kind == Material::hopper) {
         std::array<Stack,2*chestSize> destination{};
         for(int j=0;j<menu.count();++j) destination[j]=extraSlot(j);
@@ -151,6 +171,11 @@ void StationInventory::quickMove(int index) {
 
 void StationInventory::lift(int index, bool half) {
     if (index < Inventory::slots) {
+        if(creative && index<Hotbar::slots && !carried.count && player.at(index).count) {
+            carried=creativeStack(player.at(index).item);
+            player.infiniteCursor=true;
+            return;
+        }
         player.lift(index, half);
         return;
     }
@@ -168,7 +193,29 @@ void StationInventory::lift(int index, bool half) {
     if (menu.kind == Material::furnace && extra == 0 && !slot.count)
         stationAt(stations,menu.block,menu.kind).furnace.progress = 0;
 }
+bool StationInventory::cancelTemplate() {
+    if(!player.infiniteCursor) return false;
+    carried={};
+    player.infiniteCursor=false;
+    return true;
+}
 void StationInventory::deposit(int index, bool one) {
+    if(creative && player.infiniteCursor) {
+        if(index<Inventory::slots) {
+            if(player.restore(index,creativeStack(carried.item))) cancelTemplate();
+            return;
+        }
+        const int extra=index-Inventory::slots;
+        if(!available(extra) || isOutput(extra)) return;
+        const auto& target=extraSlot(extra);
+        if(target.count && target.item!=carried.item) return;
+        const auto templateStack=carried;
+        player.infiniteCursor=false;
+        deposit(index,false);
+        carried=templateStack;
+        player.infiniteCursor=true;
+        return;
+    }
     if (index < Inventory::slots) {
         player.deposit(index, one);
         return;

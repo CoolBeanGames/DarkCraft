@@ -193,6 +193,7 @@ public:
 
     Hotbar hotbar;
     Stack carried;
+    bool infiniteCursor=false;
 
     const Stack& at(int index) const { return const_cast<Inventory*>(this)->slot(index); }
     static bool accepts(int index, Stack stack) {
@@ -267,12 +268,26 @@ struct SidePanel {
     std::vector<Stack> items;
     std::vector<bool> enabled;
     float progress = 0;
+    bool catalog=false;
+    int page=0, pages=0;
 };
 struct InventoryLayout {
-    UiRect panel, extraPanel{};
+    UiRect panel, extraPanel{}, previousPage{}, nextPage{};
     std::array<UiRect, Inventory::slots + 80> slots{};
     int cell;
-    InventoryLayout(int width, int height, int extra = 0, int columns = 0) {
+    InventoryLayout(int width, int height, int extra = 0, int columns = 0, bool creative = false) {
+        if(creative) {
+            cell=std::clamp(std::min((width-72)/10,(height-132)/6),18,58);
+            panel={(width-10*cell-48)/2,(height-6*cell-116)/2,10*cell+48,6*cell+116};
+            const int x=panel.x+24,y=panel.y+55;
+            for(int i=0;i<extra;++i)
+                slots[Inventory::slots+i]={x+i%10*cell,y+i/10*cell,cell-4,cell-4};
+            for(int i=0;i<Hotbar::slots;++i)
+                slots[i]={x+i*cell,y+5*cell+31,cell-4,cell-4};
+            previousPage={x,panel.y+panel.height-26,84,20};
+            nextPage={panel.x+panel.width-108,panel.y+panel.height-26,84,20};
+            return;
+        }
         const int rows = columns ? (extra + columns - 1) / columns : 0;
         const int gridWidth = columns > 4 ? 10 + columns : 10;
         cell = std::clamp(std::min((width - (columns > 4 ? 100 : 32)) / gridWidth,

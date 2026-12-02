@@ -9,7 +9,7 @@
 
 namespace darkcraft {
 struct WorldEffects {
-    bool underwater=false;
+    bool underwater=false,creative=false;
     float enemyDeath=0;
     std::optional<Cell> crack;
     int crackStage=0;

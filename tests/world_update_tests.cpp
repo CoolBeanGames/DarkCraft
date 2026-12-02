@@ -188,6 +188,20 @@ int main() try {
        book.at(receiver).chest[1]!=Stack{Material::planks,4}) return 27;
     if(miningRate(Material::ironOre,Item::pick)<=0 || miningRate(Material::goldOre,Item::pick)!=0 ||
        miningRate(Material::obsidian,Item(197))<=0) return 11;
+    StationMenu ovenMenu;
+    ovenMenu.kind=Material::furnace;
+    ovenMenu.block=furnace;
+    StationInventory infinite(inventory,ovenMenu,book,true);
+    inventory.hotbar.restore(2,{Material::sand,1});
+    oven.slots[0]={};
+    infinite.lift(2,false);
+    infinite.deposit(Inventory::slots,false);
+    if(oven.slots[0]!=Stack{Material::sand,64} || inventory.carried!=Stack{Material::sand,64} ||
+       inventory.at(2)!=Stack{Material::sand,1} || !inventory.infiniteCursor) return 33;
+    infinite.cancelTemplate();
+    infinite.quickMove(2);
+    if(oven.slots[0]!=Stack{Material::sand,128} || inventory.infiniteCursor ||
+       inventory.at(2)!=Stack{Material::sand,1}) return 34;
     auto worn=Stack{Item::pick,1,131};
     inventory.hotbar.restore(0,worn);
     if(!inventory.hotbar.damageTool()||inventory.at(0).count) return 12;

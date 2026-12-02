@@ -48,15 +48,17 @@ struct StationInventory {
     StationMenu& menu;
     StationBook& stations;
     Stack& carried;
+    bool creative;
 
-    StationInventory(Inventory& inv, StationMenu& station, StationBook& book)
-        : player(inv), menu(station), stations(book), carried(inv.carried) {}
+    StationInventory(Inventory& inv, StationMenu& station, StationBook& book,bool creativeMode=false)
+        : player(inv), menu(station), stations(book), carried(inv.carried),creative(creativeMode) {}
     bool isOutput(int extra) const;
     bool available(int extra) const;
     Stack at(int extra);
     void quickMove(int index);
     void lift(int index, bool half);
     void deposit(int index, bool one);
+    bool cancelTemplate();
 
 private:
     bool crafting() const { return menu.kind != Material::chest && menu.kind != Material::hopper && menu.kind != Material::furnace; }

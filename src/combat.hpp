@@ -56,7 +56,7 @@ struct Combat {
         return true;
     }
 
-    void tick(const World& world, Vec3 feet, bool daytime, float seconds, float& playerHealth) {
+    void tick(const World& world, Vec3 feet, bool daytime, float seconds, float& playerHealth,bool immune=false) {
         playerCooldown = std::max(0.f, playerCooldown - seconds);
         enemyCooldown = std::max(0.f, enemyCooldown - seconds);
         hitFlash = std::max(0.f,hitFlash-seconds);
@@ -90,7 +90,7 @@ struct Combat {
         const auto displaced = p + enemyImpulse * seconds;
         if (!world.overlaps(displaced)) p = displaced;
         enemyImpulse = enemyImpulse * std::max(0.f,1.f-seconds*9.f);
-        if (distance < 1.15 && std::abs(feet.y-p.y) < 1.4 && enemyCooldown == 0 &&
+        if (!immune && distance < 1.15 && std::abs(feet.y-p.y) < 1.4 && enemyCooldown == 0 &&
             !world.trace({p.x,p.y+.7,p.z},{dx/std::max(distance,.001),0,dz/std::max(distance,.001)},float(distance),true)) {
             playerHealth = std::max(0.f, playerHealth - 10);
             const double length = std::max(distance,.001);

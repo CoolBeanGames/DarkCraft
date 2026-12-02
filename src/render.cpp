@@ -234,7 +234,7 @@ void icon(Stack stack, UiRect r, const unsigned* textures) {
     }
 }
 
-void slot(unsigned font, UiRect r, Stack stack, bool highlight, char key, const unsigned* textures) {
+void slot(unsigned font, UiRect r, Stack stack, bool highlight, char key, const unsigned* textures,const char* amount=nullptr) {
     if (highlight) glColor3f(.76f, .59f, .34f);
     else glColor3f(.29f, .26f, .22f);
     rect(r);
@@ -246,10 +246,11 @@ void slot(unsigned font, UiRect r, Stack stack, bool highlight, char key, const 
         const char text[]{key, 0};
         print(font, r.x + 4, r.y + 15, text);
     }
-    if (stack.count) {
+    if (stack.count && (!amount || *amount)) {
         char count[16];
         const auto uses=durability(stack.item);
-        std::snprintf(count, sizeof(count), "%u", uses ? uses-stack.wear : stack.count);
+        if(amount) std::snprintf(count,sizeof(count),"%s",amount);
+        else std::snprintf(count,sizeof(count),"%u",uses ? uses-stack.wear : stack.count);
         const int left = std::max(r.x + 3, r.x + r.width - 4 - int(std::strlen(count)) * 9);
         const int baseline = r.y + r.height - 4;
         glColor3f(.095f, .081f, .06f);
@@ -304,8 +305,8 @@ void drawPause(unsigned font, int width, int height, int x, int y,
 }
 
 void drawInventory(unsigned font, int width, int height, const Inventory& inventory,
-                   int mouseX, int mouseY, const unsigned* textures, const SidePanel& side) {
-    const InventoryLayout layout(width, height, int(side.items.size()), side.columns);
+                   int mouseX, int mouseY, const unsigned* textures, const SidePanel& side,bool creative) {
+    const InventoryLayout layout(width,height,int(side.items.size()),side.columns,side.catalog);
     const auto panel = layout.panel;
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -317,13 +318,45 @@ void drawInventory(unsigned font, int width, int height, const Inventory& invent
     glColor3f(.074f, .065f, .054f);
     rect({panel.x + 2, panel.y + 2, panel.width - 4, panel.height - 4});
     glColor3f(.92f, .83f, .66f);
+    if(side.catalog) {
+        print(font,panel.x+24,panel.y+30,"CREATIVE CATALOG");
+        print(font,panel.x+panel.width-104,panel.y+30,"TAB CLOSE");
+        const int hover=layout.at(mouseX,mouseY);
+        for(int i=0;i<int(side.items.size());++i) {
+            const int index=Inventory::slots+i;
+            slot(font,layout.slots[index],side.items[i],hover==index,0,textures,"");
+        }
+        for(int i=0;i<Hotbar::slots;++i)
+            slot(font,layout.slots[i],inventory.at(i),hover==i || inventory.hotbar.selected()==i,
+                char('0'+(i+1)%10),textures,"INF");
+        const auto pageButton=[&](UiRect box,const char* label,bool enabled) {
+            if(!enabled) return;
+            glColor3f(.30f,.24f,.16f);
+            rect(box);
+            glColor3f(.93f,.87f,.75f);
+            print(font,box.x+7,box.y+15,label);
+        };
+        pageButton(layout.previousPage,"< PREV",side.page>0);
+        pageButton(layout.nextPage,"NEXT >",side.page+1<side.pages);
+        char footer[96]{};
+        if(hover>=Inventory::slots && hover-Inventory::slots<int(side.items.size())) {
+            const auto name=itemName(side.items[hover-Inventory::slots].item);
+            std::snprintf(footer,sizeof(footer),"%d/%d  %.*s",side.page+1,side.pages,int(name.size()),name.data());
+        } else std::snprintf(footer,sizeof(footer),"%d/%d",side.page+1,side.pages);
+        glColor3f(.94f,.87f,.74f);
+        print(font,panel.x+(panel.width-int(std::strlen(footer))*9)/2,panel.y+panel.height-11,footer);
+        if(inventory.carried.count)
+            slot(font,{mouseX+12,mouseY+12,42,42},inventory.carried,true,0,textures,
+                 inventory.infiniteCursor?"INF":nullptr);
+        return;
+    }
     print(font, panel.x + 24, panel.y + 30, "PLAYER INVENTORY");
     print(font, panel.x + panel.width - 104, panel.y + 30, "TAB CLOSE");
     const int hover = layout.at(mouseX, mouseY);
     for (int i = 0; i < Inventory::slots; ++i) {
         const bool key = i < Hotbar::slots;
         slot(font, layout.slots[i], inventory.at(i), i == hover || (key && i == inventory.hotbar.selected()),
-             key ? char('0' + (i + 1) % Hotbar::slots) : 0, textures);
+             key ? char('0' + (i + 1) % Hotbar::slots) : 0, textures, key&&creative?"INF":nullptr);
     }
     glColor3f(.76f, .69f, .56f);
     print(font, panel.x + 24, panel.y + 59, "EQUIPMENT");
@@ -374,7 +407,7 @@ void drawInventory(unsigned font, int width, int height, const Inventory& invent
         print(font, panel.x + 24, panel.y + panel.height - 16, hint);
     }
     if (inventory.carried.count)
-        slot(font, {mouseX + 12, mouseY + 12, 42, 42}, inventory.carried, true, 0, textures);
+        slot(font, {mouseX + 12, mouseY + 12, 42, 42}, inventory.carried, true, 0, textures,inventory.infiniteCursor?"INF":nullptr);
 }
 
 void dropBox(float w,float h,float d,float x,float y,float z,Color color={.81f,.78f,.72f},bool flat=false) {
@@ -1088,7 +1121,7 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         return;
     }
     if (menuOpen) {
-        drawInventory(font, width, height, inventory, mouseX, mouseY, textures_, side);
+        drawInventory(font, width, height, inventory, mouseX, mouseY, textures_, side,effects.creative);
         return;
     }
     const auto& hotbar = inventory.hotbar;
@@ -1097,11 +1130,15 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     const int topSlot = height - size - 24;
     for (int i = 0; i < Hotbar::slots; ++i)
         slot(font, {start + i * size, topSlot, size - 3, size - 3}, hotbar.stacks()[i],
-             i == hotbar.selected(), char('0' + (i + 1) % Hotbar::slots), textures_);
+             i == hotbar.selected(), char('0' + (i + 1) % Hotbar::slots), textures_,effects.creative?"INF":nullptr);
     char label[96];
     const auto name = itemName(hotbar.selectedStack().item);
     std::snprintf(label, sizeof(label), "%.*s", int(name.size()), name.data());
-    for (int i = 0; i < 10; ++i) {
+    if(effects.creative) {
+        glColor3f(.92f,.83f,.66f);
+        print(font,start,topSlot-20,"CREATIVE");
+    }
+    for (int i = 0; !effects.creative && i < 10; ++i) {
         const int x = start + i * 19, y = topSlot - 30;
         glColor3f(.25f,.13f,.12f);
         rect({x,y,5,8}); rect({x+9,y,5,8}); rect({x+2,y+4,10,7}); rect({x+5,y+10,4,4});
