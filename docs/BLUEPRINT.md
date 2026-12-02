@@ -31,3 +31,9 @@ src/block_sim.cpp owns de-duplicated, budgeted gravity and grass queues. Loaded 
 Each loaded terrain mesh has an ambient/depth list and an optional sparse list of illuminated faces. The ambient pass blacks out at 14 blocks, while the sparse pass fades from 20 to 42 within resident terrain. Lighting uses a face-to-source obstruction check and terrain depth prevents distant lamps from showing through intervening walls. Torch falloff is 9 blocks, cyan growth is 8, and the flashlight fades out at 16. Light lookup and mesh invalidation derive their chunk radius from the catalog. The resident window and its generation budget are shared with regular terrain.
 
 The mining ray reaches 9 blocks and the placement ray reaches 6. Inventory right-drag visits each slot once per gesture and intersects the pointer path to fill even slots crossed between mouse events. Right-click with no cursor stack still splits a stack in half.
+
+## Experimental lighting variants
+
+src/lighting.cpp samples local voxel neighbors per face vertex for ambient occlusion. Terrain and light lists share the AO-selected triangle split and the flashlight consumes the same vertex weights. A CMake setting, DARKCRAFT_BOUNCES, starts each Windows executable with zero, one, or two diffuse reflection passes. The first pass uses a bounded set of probes reflected off surfaces hit by lamp rays. The second traces a bounded set of reflected probes from the first pass. Receivers apply material tint, attenuation, face orientation and voxel obstruction checks. Reflections bake on mesh rebuild. The renderer retains the same fade distances and uses the same three-column dependency reach for all variants.
+
+The fixed, editable lighting lab starts with the flashlight off. Run DarkCraft.exe --lighting-lab to explore it, or --benchmark-lighting with an output folder to measure fixed-camera frame time and eight mesh rebuilds. The lab does not open the overworld save.

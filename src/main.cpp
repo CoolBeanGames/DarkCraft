@@ -560,6 +560,33 @@ void lightTerrainBenchmark(World& world) {
     }
 }
 
+void buildLightingLab(World& world) {
+    for (int z = 3; z <= 13; ++z) {
+        for (int x = 12; x <= 28; ++x) {
+            world.set({x, 0, z}, Material::limestone);
+            for (int y = 1; y <= 7; ++y) {
+                const bool shell = x == 12 || x == 28 || z == 3 || z == 13 || y == 7;
+                world.set({x, y, z}, shell ? Material::limestone : Material::air);
+            }
+        }
+    }
+    for (int y = 1; y <= 4; ++y)
+        for (int z = 9; z <= 11; ++z) world.set({20, y, z}, Material::stone);
+    for (int x = 21; x <= 25; ++x) {
+        world.set({x, 1, 12}, Material::stone);
+        world.set({x, 2, 13}, Material::timber);
+    }
+    world.set({18, 2, 10}, Material::ember);
+    world.set({24, 2, 8}, Material::growth);
+}
+
+constexpr View lightingViews[]{
+    {{20.5, 1, 5.5}, 0, 4, "lighting-lab.png"},
+    {{16.5, 1, 7.5}, 28, 1, "warm-corner.png"},
+    {{24.5, 1, 5.5}, -10, 5, "cyan-corner.png"},
+    {{22.5, 1, 6.5}, -14, -3, "partition.png"}
+};
+
 void benchmarkDistantLight(World& world) {
     for (int x = -3; x <= 3; ++x) {
         for (int z = 17; z <= 21; ++z) world.set({x, 50, z}, Material::stone);
@@ -593,7 +620,7 @@ bool canClearBlock() {
     return player.feet.z > 9.f && player.feet.y >= 2.f;
 }
 
-int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem::path& output) {
+int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, const std::filesystem::path& output) {
     if (benchmark && !canClearBlock()) throw std::runtime_error("Jump could not clear a full block.");
     Window window;
     window.open(instance, benchmark);
@@ -613,6 +640,13 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
         player.yaw = -22;
         player.pitch = -8;
     }
+    if (lightingLab) {
+        buildLightingLab(world);
+        player.feet = lightingViews[0].feet;
+        player.yaw = lightingViews[0].yaw;
+        player.pitch = lightingViews[0].pitch;
+        input.flashlight = false;
+    }
     SceneRenderer renderer;
     renderer.rebuild(world);
     if (benchmark && world.outdoors()) {
@@ -630,7 +664,13 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
         lightTerrainBenchmark(world);
         renderer.update(world, player.eye(), world.takeMeshChanges());
     }
-    const auto& views = interior ? interiorViews : outdoorViews;
+    const auto& views = lightingLab ? lightingViews : (interior ? interiorViews : outdoorViews);
+    double labRebuildMs = 0;
+    if (benchmark && lightingLab) {
+        const auto start = Clock::now();
+        for (int i = 0; i < 8; ++i) renderer.rebuild(world);
+        labRebuildMs = std::chrono::duration<double, std::milli>(Clock::now() - start).count() / 8;
+    }
     const auto started = Clock::now();
     auto prior = started;
     float accumulator = 0, fps = 0, frameMs = 0, miningCooldown = 0, saveElapsed = 0;
@@ -733,7 +773,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
         }
         renderer.update(world, player.eye(), world.takeMeshChanges());
 
-        const bool flashlightComparison = benchmark && (frame == 820 || frame == 821);
+        const bool flashlightComparison = benchmark && !lightingLab && (frame == 820 || frame == 821);
         if (flashlightComparison) {
             player.feet = interior ? Vec3{20.5, 1, 27.5} : Vec3{-2.5, 8, .5};
             player.yaw = interior ? 90.f : 0.f;
@@ -787,7 +827,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
         const char* location = interior ? "ARCHIVE" : biomes[int(biomeAt(World::defaultSeed, playerX, playerZ))];
         if (!interior && !world.loaded(chunkAt(playerX, playerZ))) location = "LOADING";
         char title[120], diagnostics[180];
-        std::snprintf(title, sizeof(title), "DARKCRAFT   %.0f FPS   %.2f ms", fps, frameMs);
+        std::snprintf(title, sizeof(title), "DARKCRAFT   AO + %d BOUNCE   %.0f FPS   %.2f ms", DARKCRAFT_BOUNCES, fps, frameMs);
         std::snprintf(diagnostics, sizeof(diagnostics), "WORKING SET %.0f MiB   CHUNKS %zu   %s   SEED %u   XYZ %.1f %.1f %.1f",
                       ram, world.activeCount(), location, World::defaultSeed, player.feet.x, player.feet.y, player.feet.z);
         renderer.draw(player.eye(), player.yaw, player.pitch, width, height, window.font,
@@ -847,6 +887,8 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
             const auto total = std::accumulate(frameTimes.begin(), frameTimes.end(), 0.);
             std::ofstream result(output / "benchmark.txt");
             result << "resolution=" << width << 'x' << height << '\n'
+                   << "bounce_count=" << DARKCRAFT_BOUNCES << '\n'
+                   << "lab_rebuild_ms=" << labRebuildMs << '\n'
                    << "seed=" << World::defaultSeed << '\n'
                    << "active_chunks=" << world.activeCount() << '\n'
                    << "samples=" << frameTimes.size() << '\n'
@@ -864,7 +906,9 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     int count = 0;
     auto args = CommandLineToArgvW(GetCommandLineW(), &count);
-    const bool interior = (count == 2 && std::wstring_view(args[1]) == L"--interior") ||
+    const bool lightingLab = (count == 2 && std::wstring_view(args[1]) == L"--lighting-lab") ||
+                             (count == 3 && std::wstring_view(args[1]) == L"--benchmark-lighting");
+    const bool interior = lightingLab || (count == 2 && std::wstring_view(args[1]) == L"--interior") ||
                           (count == 3 && std::wstring_view(args[1]) == L"--benchmark-interior");
     const bool benchmark = count == 3 && (interior || std::wstring_view(args[1]) == L"--benchmark");
     const std::filesystem::path requestedOutput = benchmark ? args[2] : L"";
@@ -879,7 +923,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             if (folder == folder.root_path()) folder = userData();
             output = folder / "dev" / "reports" / "manual";
         }
-        return run(instance, benchmark, interior, output);
+        return run(instance, benchmark, interior, lightingLab, output);
     } catch (const std::exception& error) {
         if (benchmark && !output.empty()) {
             std::error_code ec;

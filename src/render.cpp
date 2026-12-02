@@ -1,4 +1,5 @@
 #include "render.hpp"
+#include "lighting.hpp"
 
 #include <windows.h>
 #include <objidl.h>
@@ -308,14 +309,18 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
     struct LitFace {
         Face face;
         std::array<Color, 4> color;
+        bool flip;
     };
-    std::array<std::vector<Face>, grassSide + 1> groups;
+    struct AmbientFace { Face face; std::array<float, 4> ao; };
+    std::array<std::vector<AmbientFace>, grassSide + 1> groups;
     std::array<std::vector<LitFace>, grassSide + 1> highlights;
+    const auto bounces = bakeBounces(world, emitters, DARKCRAFT_BOUNCES, originX, originZ);
     for (const Face face : faces) {
         const auto [cell, side, material] = face;
         const int texture = material == Material::grass && side != 2
             ? (side == 3 ? int(Material::soil) : grassSide) : int(material);
-        groups[texture].push_back(face);
+        const auto ao = voxelOcclusion(world, face);
+        groups[texture].push_back({face, ao});
         if (emitters.empty()) continue;
         std::array<Color, 4> colors{};
         bool lit = block(material).emission > 0;
@@ -350,16 +355,26 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
                 }
             }
         }
-        if (lit) highlights[texture].push_back({face, colors});
+        if (block(material).emission == 0) {
+            const auto reflected = bounceAtFace(world, face, bounces);
+            lit |= reflected[0] + reflected[1] + reflected[2] > .001f;
+            for (int i = 0; i < 4; ++i) {
+                colors[i].r = (colors[i].r + reflected[0]) * ao[i];
+                colors[i].g = (colors[i].g + reflected[1]) * ao[i];
+                colors[i].b = (colors[i].b + reflected[2]) * ao[i];
+            }
+        }
+        if (lit) highlights[texture].push_back({face, colors, ao[0] + ao[2] > ao[1] + ao[3]});
     }
 
-    auto emit = [&](Face face, const std::array<Color, 4>& colors) {
+    auto emit = [&](Face face, const std::array<Color, 4>& colors, bool flip) {
         constexpr float shade[]{.73f, .61f, 1.f, .46f, .67f, .85f};
         constexpr float uv[4][2]{{0,0},{0,1},{1,1},{1,0}};
         const auto [cell, side, material] = face;
         const auto normal = neighbors[side];
         glNormal3f(float(normal.x), float(normal.y), float(normal.z));
-        for (int i = 0; i < 4; ++i) {
+        constexpr std::array<int, 6> regular{0, 1, 2, 0, 2, 3}, flipped{0, 1, 3, 1, 2, 3};
+        for (int i : flip ? flipped : regular) {
             const auto& v = vertices[side][i];
             const auto color = colors[i];
             glColor3f(color.r * shade[side], color.g * shade[side], color.b * shade[side]);
@@ -371,13 +386,16 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
     if (!mesh.terrain) mesh.terrain = glGenLists(1);
     glNewList(mesh.terrain, GL_COMPILE);
     glEnable(GL_TEXTURE_2D);
-    std::array<Color, 4> ambient;
-    ambient.fill({.015f, .017f, .021f});
     for (int key = 1; key <= grassSide; ++key) {
         if (groups[key].empty()) continue;
         glBindTexture(GL_TEXTURE_2D, textures_[key]);
-        glBegin(GL_QUADS);
-        for (const auto& face : groups[key]) emit(face, ambient);
+        glBegin(GL_TRIANGLES);
+        for (const auto& entry : groups[key]) {
+            std::array<Color, 4> colors{};
+            for (int i = 0; i < 4; ++i)
+                colors[i] = {entry.ao[i], entry.ao[i], entry.ao[i]};
+            emit(entry.face, colors, entry.ao[0] + entry.ao[2] > entry.ao[1] + entry.ao[3]);
+        }
         glEnd();
     }
     glDisable(GL_TEXTURE_2D);
@@ -393,8 +411,8 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
     for (int key = 1; key <= grassSide; ++key) {
         if (highlights[key].empty()) continue;
         glBindTexture(GL_TEXTURE_2D, textures_[key]);
-        glBegin(GL_QUADS);
-        for (const auto& face : highlights[key]) emit(face.face, face.color);
+        glBegin(GL_TRIANGLES);
+        for (const auto& face : highlights[key]) emit(face.face, face.color, face.flip);
         glEnd();
     }
     glDisable(GL_TEXTURE_2D);
@@ -437,14 +455,10 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     if (flashlight) {
         constexpr GLfloat origin[]{0, 0, 0, 1};
         constexpr GLfloat direction[]{0, 0, -1};
-        constexpr GLfloat beam[]{1.f, .92f, .75f, 1.f};
-        constexpr GLfloat dark[]{0, 0, 0, 1};
-        glLightModelfv(GL_LIGHT_MODEL_AMBIENT, dark);
+        constexpr GLfloat beam[]{1.f, .85f, .56f, 1.f};
         glLightfv(GL_LIGHT0, GL_POSITION, origin);
         glLightfv(GL_LIGHT0, GL_SPOT_DIRECTION, direction);
         glLightfv(GL_LIGHT0, GL_DIFFUSE, beam);
-        glMaterialfv(GL_FRONT, GL_AMBIENT, dark);
-        glMaterialfv(GL_FRONT, GL_DIFFUSE, beam);
         glLightf(GL_LIGHT0, GL_SPOT_CUTOFF, 31.f);
         glLightf(GL_LIGHT0, GL_SPOT_EXPONENT, 20.f);
         glLightf(GL_LIGHT0, GL_QUADRATIC_ATTENUATION, .019f);
@@ -462,7 +476,14 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glFogi(GL_FOG_MODE, GL_LINEAR);
     glFogf(GL_FOG_START, 4.f);
     glFogf(GL_FOG_END, 14.f);
+    constexpr GLfloat ambient[]{.015f, .017f, .021f, 1.f};
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
+    glColorMaterial(GL_FRONT, GL_AMBIENT);
+    glEnable(GL_COLOR_MATERIAL);
+    glEnable(GL_LIGHTING);
     drawMeshes(eye, referenceX, referenceZ, false);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_COLOR_MATERIAL);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE);
     glDepthMask(GL_FALSE);
@@ -473,11 +494,16 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     if (flashlight) {
         glFogf(GL_FOG_START, 4.f);
         glFogf(GL_FOG_END, 16.f);
+        constexpr GLfloat dark[]{0, 0, 0, 1};
+        glLightModelfv(GL_LIGHT_MODEL_AMBIENT, dark);
+        glColorMaterial(GL_FRONT, GL_DIFFUSE);
+        glEnable(GL_COLOR_MATERIAL);
         glEnable(GL_LIGHTING);
         glEnable(GL_LIGHT0);
         drawMeshes(eye, referenceX, referenceZ, false);
         glDisable(GL_LIGHT0);
         glDisable(GL_LIGHTING);
+        glDisable(GL_COLOR_MATERIAL);
     }
     glDepthFunc(GL_LESS);
     glDepthMask(GL_TRUE);

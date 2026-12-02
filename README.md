@@ -29,3 +29,5 @@ See [architecture](docs/BLUEPRINT.md), [handoff](docs/HANDOFF.md) and [design](d
 Newly explored terrain has rougher slopes, variable dirt and rock layers, and coal veins. Sand and gravel fall when unsupported. Mining Stone gives Cobblestone, and mining coal ore gives non-placeable Coal. Previously saved chunks keep their existing terrain and edits.
 
 While carrying a stack, hold right-click and sweep across compatible inventory slots to place one item in each slot. Mining reaches 9 blocks. Lit terrain can be seen farther away when its chunk is loaded.
+
+The experimental Windows lighting builds share the same source. Configure DARKCRAFT_BOUNCES as 0, 1, or 2 and enable DARKCRAFT_PORTABLE for static MSVC runtime linking. Use the included Lighting Lab launcher for a repeatable scene with the flashlight off. The benchmark launcher saves timing and screenshots beside the executable.

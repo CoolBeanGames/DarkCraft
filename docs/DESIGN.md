@@ -84,3 +84,7 @@ New chunks combine broad ridges with short-scale terrain noise and variable unde
 Mining reaches 9 blocks. Torch light reaches 9 blocks and cyan growth light reaches 8. Lit faces can be seen farther into the darkness within the loaded world, fading out by 42 blocks. Unlit terrain still fades to black at 14. Room walls and terrain occlude distant illumination.
 
 Hold right-click while carrying a stack and drag across the inventory to place one item per compatible slot visited. Revisiting a slot during the same gesture leaves its count alone. A right-click with an empty cursor splits a stack.
+
+## 19. Lighting laptop experiment
+
+Ship three Windows x64 ZIPs from one source revision and in one GitHub prerelease. All three have corner ambient occlusion. The variants bake zero, one, or two diffuse reflections. Compare them in the same temporary room and verify desktop rendering and mesh rebuild cost before using the Acer to select the budget.
