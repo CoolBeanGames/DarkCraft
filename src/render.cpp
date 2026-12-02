@@ -71,6 +71,157 @@ void print(unsigned font, int x, int y, const char* text) {
     glListBase(font);
     glCallLists(GLsizei(std::strlen(text)), GL_UNSIGNED_BYTE, text);
 }
+void rect(UiRect r) {
+    glBegin(GL_QUADS);
+    glTexCoord2f(0, 0); glVertex2i(r.x, r.y);
+    glTexCoord2f(1, 0); glVertex2i(r.x + r.width, r.y);
+    glTexCoord2f(1, 1); glVertex2i(r.x + r.width, r.y + r.height);
+    glTexCoord2f(0, 1); glVertex2i(r.x, r.y + r.height);
+    glEnd();
+}
+
+void icon(Stack stack, UiRect r, const unsigned* textures) {
+    if (!stack.count) return;
+    if (stack.material() != Material::air) {
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, textures[int(stack.material())]);
+        glColor3f(1, 1, 1);
+        rect(r);
+        glDisable(GL_TEXTURE_2D);
+    } else if (stack.item == Item::pick) {
+        const int u = std::max(1, r.width / 7);
+        glColor3f(.54f, .33f, .17f);
+        rect({r.x + 3 * u, r.y + 2 * u, u, 5 * u});
+        glColor3f(.66f, .67f, .63f);
+        rect({r.x, r.y + u, 7 * u, u});
+        rect({r.x, r.y + 2 * u, u, 2 * u});
+        rect({r.x + 6 * u, r.y + 2 * u, u, u});
+    } else {
+        glColor3f(.52f, .54f, .56f);
+        rect({r.x + r.width / 4, r.y + r.height / 4, r.width / 2, r.height / 2});
+    }
+}
+
+void slot(unsigned font, UiRect r, Stack stack, bool highlight, char key, const unsigned* textures) {
+    if (highlight) glColor3f(.76f, .59f, .34f);
+    else glColor3f(.29f, .26f, .22f);
+    rect(r);
+    glColor3f(.105f, .095f, .083f);
+    rect({r.x + 2, r.y + 2, r.width - 4, r.height - 4});
+    icon(stack, {r.x + 8, r.y + 6, r.width - 16, r.height - 16}, textures);
+    glColor3f(.90f, .87f, .79f);
+    if (key) {
+        const char text[]{key, 0};
+        print(font, r.x + 4, r.y + 15, text);
+    }
+    if (stack.count) {
+        char count[16];
+        std::snprintf(count, sizeof(count), "%u", stack.count);
+        const int left = std::max(r.x + 3, r.x + r.width - 4 - int(std::strlen(count)) * 9);
+        const int baseline = r.y + r.height - 4;
+        glColor3f(.095f, .081f, .06f);
+        rect({left - 2, baseline - 11, r.x + r.width - left - 1, 12});
+        glColor3f(.97f, .92f, .81f);
+        print(font, left, baseline, count);
+    }
+}
+
+void drawInventory(unsigned font, int width, int height, const Inventory& inventory,
+                   int mouseX, int mouseY, const unsigned* textures) {
+    const InventoryLayout layout(width, height);
+    const auto panel = layout.panel;
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(.045f, .039f, .03f, .70f);
+    rect({0, 0, width, height});
+    glDisable(GL_BLEND);
+    glColor3f(.35f, .28f, .19f);
+    rect(panel);
+    glColor3f(.074f, .065f, .054f);
+    rect({panel.x + 2, panel.y + 2, panel.width - 4, panel.height - 4});
+    glColor3f(.92f, .83f, .66f);
+    print(font, panel.x + 24, panel.y + 30, "PLAYER INVENTORY");
+    print(font, panel.x + panel.width - 104, panel.y + 30, "TAB CLOSE");
+    const int hover = layout.at(mouseX, mouseY);
+    for (int i = 0; i < Inventory::slots; ++i) {
+        const bool key = i < Hotbar::slots;
+        slot(font, layout.slots[i], inventory.at(i), i == hover || (key && i == inventory.hotbar.selected()),
+             key ? char('0' + (i + 1) % Hotbar::slots) : 0, textures);
+    }
+    glColor3f(.76f, .69f, .56f);
+    print(font, panel.x + 24, panel.y + 59, "EQUIPMENT");
+    for (int i = 0; i < Inventory::equipment; ++i) {
+        const auto box = layout.slots[Inventory::equipmentStart + i];
+        const char* label = Inventory::equipmentLabels[i];
+        if (layout.cell >= 55) print(font, box.x + std::max(0, (box.width - int(std::strlen(label)) * 9) / 2), box.y - 6, label);
+        else print(font, box.x + 2, box.y - 6, i == 0 ? "Off" : i == 1 ? "Head" : i == 2 ? "Body" :
+                   i == 3 ? "Legs" : i == 4 ? "Feet" : "Hands");
+    }
+    print(font, panel.x + 24, layout.slots[Hotbar::slots].y - 7, "INVENTORY");
+    print(font, panel.x + 24, layout.slots[0].y - 7, "HOTBAR");
+    const auto active = inventory.carried.count ? inventory.carried :
+        hover >= 0 ? inventory.at(hover) : Stack{};
+    if (active.count) {
+        char text[96];
+        const auto name = itemName(active.item);
+        std::snprintf(text, sizeof(text), "%.*s  x%u", int(name.size()), name.data(), active.count);
+        print(font, panel.x + 24, panel.y + panel.height - 16, text);
+    } else if (panel.width >= 570) {
+        const char* hint = panel.width >= 670
+            ? "Drag stack   Right-click split   Click to place one   Drop outside"
+            : "Drag stack   Right-click split   Click to place one";
+        print(font, panel.x + 24, panel.y + panel.height - 16, hint);
+    }
+    if (inventory.carried.count)
+        slot(font, {mouseX + 12, mouseY + 12, 42, 42}, inventory.carried, true, 0, textures);
+}
+
+void dropBox(float w, float h, float d, float x, float y, float z) {
+    constexpr float shades[]{.7f,.9f,1.f,.50f,.85f,.60f};
+    constexpr float uv[4][2]{{0,0},{0,1},{1,1},{1,0}};
+    glBegin(GL_QUADS);
+    for (int face = 0; face < 6; ++face) {
+        const auto shade = shades[face];
+        glColor3f(.81f * shade, .78f * shade, .72f * shade);
+        for (int i = 0; i < 4; ++i) {
+            const auto v = vertices[face][i];
+            glTexCoord2fv(uv[i]);
+            glVertex3f(x + w * (v[0] - .5f), y + h * (v[1] - .5f), z + d * (v[2] - .5f));
+        }
+    }
+    glEnd();
+}
+
+void drawDrops(const DropField& drops, Vec3 eye, int referenceX, int referenceZ,
+               float seconds, const unsigned* textures) {
+    for (const auto& drop : drops.entries()) {
+        const auto p = drop.position;
+        const auto dx = p.x - eye.x, dy = p.y - eye.y, dz = p.z - eye.z;
+        if (dx * dx + dy * dy + dz * dz > 21 * 21) continue;
+        glPushMatrix();
+        glTranslatef(float(p.x - referenceX), float(p.y + .28 + .08 * std::sin(seconds * 3)), float(p.z - referenceZ));
+        glRotatef(seconds * 85, 0, 1, 0);
+        glEnable(GL_TEXTURE_2D);
+        const auto material = drop.stack.material();
+        if (material != Material::air) {
+            glBindTexture(GL_TEXTURE_2D, textures[int(material)]);
+            dropBox(.26f, .26f, .26f, 0, 0, 0);
+        } else if (drop.stack.item == Item::pick) {
+            glRotatef(-24, 0, 0, 1);
+            glBindTexture(GL_TEXTURE_2D, textures[int(Material::timber)]);
+            dropBox(.06f, .36f, .055f, 0, -.04f, 0);
+            glBindTexture(GL_TEXTURE_2D, textures[int(Material::slate)]);
+            dropBox(.37f, .065f, .075f, 0, .11f, 0);
+            dropBox(.055f, .095f, .075f, -.16f, .075f, 0);
+        } else {
+            glBindTexture(GL_TEXTURE_2D, textures[int(Material::ironstone)]);
+            dropBox(.26f, .26f, .12f, 0, 0, 0);
+        }
+        glDisable(GL_TEXTURE_2D);
+        glPopMatrix();
+    }
+}
+
 }
 
 SceneRenderer::~SceneRenderer() {
@@ -183,7 +334,8 @@ void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ) const {
 }
 
 void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
-                         const char* overlay, const char* status, bool detailed, bool flashlight, const Hotbar& hotbar, float health) const {
+                         const char* overlay, const char* status, bool detailed, bool flashlight, const Inventory& inventory, float health,
+                         const DropField& drops, float seconds, bool menuOpen, int mouseX, int mouseY) const {
     glViewport(0, 0, width, height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glMatrixMode(GL_PROJECTION);
@@ -236,6 +388,7 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         glDisable(GL_LIGHT0);
         glDisable(GL_LIGHTING);
     }
+    drawDrops(drops, eye, referenceX, referenceZ, seconds, textures_);
     glDisable(GL_FOG);
     glDisable(GL_CULL_FACE);
     glDisable(GL_DEPTH_TEST);
@@ -255,43 +408,19 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     print(font, 18, 30, overlay);
     if (detailed) print(font, 18, 51, status);
 
+    if (menuOpen) {
+        drawInventory(font, width, height, inventory, mouseX, mouseY, textures_);
+        return;
+    }
+    const auto& hotbar = inventory.hotbar;
     const int size = std::clamp(width / 15, 24, 55);
     const int start = (width - Hotbar::slots * size) / 2;
     const int topSlot = height - size - 24;
-    auto rect = [](int x, int y, int w, int h) {
-        glBegin(GL_QUADS);
-        glTexCoord2f(0, 0); glVertex2i(x, y);
-        glTexCoord2f(1, 0); glVertex2i(x + w, y);
-        glTexCoord2f(1, 1); glVertex2i(x + w, y + h);
-        glTexCoord2f(0, 1); glVertex2i(x, y + h);
-        glEnd();
-    };
-    for (int i = 0; i < Hotbar::slots; ++i) {
-        const int x = start + i * size;
-        if (i == hotbar.selected()) glColor3f(.82f, .67f, .43f);
-        else glColor3f(.30f, .29f, .27f);
-        rect(x, topSlot, size - 3, size - 3);
-        glColor3f(.10f, .10f, .09f);
-        rect(x + 2, topSlot + 2, size - 7, size - 7);
-        const auto& stack = hotbar.stacks()[i];
-        if (stack.count) {
-            glEnable(GL_TEXTURE_2D);
-            glBindTexture(GL_TEXTURE_2D, textures_[int(stack.material)]);
-            glColor3f(1, 1, 1);
-            rect(x + 9, topSlot + 6, size - 21, size - 21);
-            glDisable(GL_TEXTURE_2D);
-        }
-        glColor3f(.90f, .87f, .79f);
-        char key[]{char('0' + (i + 1) % Hotbar::slots), 0};
-        print(font, x + 4, topSlot + 15, key);
-        if (stack.count) {
-            char count[16];
-            std::snprintf(count, sizeof(count), "%u", stack.count);
-            print(font, x + std::max(4, size - 6 - 9 * int(std::strlen(count))), topSlot + size - 8, count);
-        }
-    }
+    for (int i = 0; i < Hotbar::slots; ++i)
+        slot(font, {start + i * size, topSlot, size - 3, size - 3}, hotbar.stacks()[i],
+             i == hotbar.selected(), char('0' + (i + 1) % Hotbar::slots), textures_);
     char label[96];
-    const auto name = block(hotbar.selectedStack().material).name;
+    const auto name = itemName(hotbar.selectedStack().item);
     std::snprintf(label, sizeof(label), "HP %.0f    %.*s", health, int(name.size()), name.data());
     glColor3f(.9f, .87f, .79f);
     print(font, start, topSlot - 8, label);

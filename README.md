@@ -4,9 +4,11 @@ A native Windows voxel survival prototype. The game opens in a permanently dark 
 
 ## Play
 
-Launch `out/playable/Release/DarkCraft.exe`. Click to capture the mouse. WASD moves, Space jumps, and Esc releases the mouse. Hold left click to mine. Press **1 through 0** or scroll to choose a hotbar slot. Right click places a block from the selected stack. Mined blocks stack by type, and depleted slots clear. A new overworld starts with slate, timber and torches.
+Launch `out/playable/Release/DarkCraft.exe`. Click to capture the mouse. WASD moves, Space jumps, and Esc releases the mouse. Hold left click to mine. Press **1 through 0** or scroll to choose a hotbar slot. Right click places a block from the selected stack. Mined blocks drop into the world. Walk over blocks and tools to collect them. Depleted hotbar slots clear. A new overworld starts with slate, timber, torches and a stone pick.
 
 Press F to toggle the flashlight, F1 to queue a bug report, F3 to toggle expanded diagnostics, or F12 to save a screenshot. Overworld chunks and your player checkpoint are stored under `%LOCALAPPDATA%/DarkCraft/saves/overworld-7241`.
+
+Press **Tab** to open or close the inventory. Drag a stack between slots to move it. Right-click a stack with an empty cursor to take half, rounded up. While carrying a stack, click a slot to place one item. Drop or click outside the panel to throw the whole carried stack at your feet. Step away and return to collect it again.
 
 ## Build and verify
 

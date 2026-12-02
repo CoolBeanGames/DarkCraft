@@ -1,7 +1,7 @@
 #pragma once
 
 #include "world.hpp"
-#include "inventory.hpp"
+#include "drops.hpp"
 
 #include <filesystem>
 
@@ -12,7 +12,8 @@ public:
     void rebuild(const World& world);
     void update(const World& world, Vec3 eye, std::unordered_set<ChunkKey, ChunkHash> dirty);
     void draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
-              const char* overlay, const char* status, bool detailed, bool flashlight, const Hotbar& hotbar, float health) const;
+              const char* overlay, const char* status, bool detailed, bool flashlight, const Inventory& inventory, float health,
+              const DropField& drops, float seconds, bool menuOpen, int mouseX, int mouseY) const;
 private:
     unsigned mesh_ = 0;
     std::unordered_map<ChunkKey, unsigned, ChunkHash> meshes_;

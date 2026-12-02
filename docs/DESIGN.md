@@ -68,3 +68,9 @@ The first-person jump must clear a full block. The current fallback view fades f
 Use ten hotbar slots selected by 1 through 0 or scroll. Destroyed blocks add a matching stack item. Placing spends an item and clears an exhausted slot. Shared definitions own mass, base durability, resistance, preferred tools or held-block bonuses, contact damage and light properties. Individual cells retain sparse health and stress overrides.
 
 Default play opens an on-demand seeded overworld. Generate 8 × 8-block columns with desert, plains, forest, mountains, caves and varied trees. Sea level is Y 0, solid terrain can reach Y −64, and Y 128 is the invisible exclusive ceiling. Keep up to 64 columns in an 8 × 8 resident window with a four-column lead in the travel direction. Save generated columns and edits, and read them back on return. Oceans and other water features are later work.
+
+## 16. Player inventory and pickups
+
+Tab opens equipment above three rows of ten storage slots and the shared hotbar. Use offhand, helmet, armor, legs, boots and gloves slots. Drag between slots to move a whole stack. Right-click with an empty cursor to pick up half, rounding odd counts up. While holding a stack, click a valid slot to place one item. Release a drag or click outside the panel to drop the carried stack at the player’s feet.
+
+Mining spawns a loose block. Blocks and tools appear as miniature spinning 3D pickups and enter storage or the hotbar on contact if there is space. Deliberately discarded stacks require the player to step away before they can be picked up again. Loose pickups and player inventory save together in the overworld.

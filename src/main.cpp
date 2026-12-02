@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <windowsx.h>
 #include <objidl.h>
 #include <gdiplus.h>
 #include <gl/GL.h>
@@ -7,7 +8,7 @@
 
 #include "render.hpp"
 #include "bugs.hpp"
-#include "inventory.hpp"
+#include "inventory_menu.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -30,7 +31,8 @@ struct Player {
     Vec3 feet{20.5f, 1.f, 7.5f};
     float yaw = 0, pitch = 0, verticalSpeed = 0;
     float health = 100;
-    Hotbar hotbar;
+    Inventory inventory;
+    DropField drops;
 
     Vec3 direction() const {
         return {std::sin(yaw * radians) * std::cos(pitch * radians), std::sin(pitch * radians),
@@ -56,11 +58,14 @@ struct Player {
     }
 };
 
+struct MenuClick { MenuButton button; int x, y; };
+
 struct Input {
     bool captured = false, detailed = true, dig = false, miningHeld = false, place = false, capture = false;
     unsigned bugCaptures = 0;
     int selected = 0, wheelDelta = 0;
-    bool flashlight = true;
+    bool flashlight = true, inventoryOpen = false, recapture = false, endMenu = false;
+    std::vector<MenuClick> menuClicks;
     POINT center{};
 } input;
 
@@ -84,6 +89,24 @@ void captureMouse(HWND window) {
     input.captured = true;
 }
 
+void toggleInventory(HWND window) {
+    if (input.inventoryOpen) {
+        input.inventoryOpen = false;
+        input.endMenu = true;
+        if (GetCapture() == window) ReleaseCapture();
+        if (input.recapture && GetFocus() == window) captureMouse(window);
+    } else {
+        input.recapture = input.captured;
+        releaseMouse();
+        input.dig = input.place = false;
+        input.inventoryOpen = true;
+    }
+}
+
+void queueMenuClick(MenuButton button, LPARAM point) {
+    input.menuClicks.push_back({button, GET_X_LPARAM(point), GET_Y_LPARAM(point)});
+}
+
 LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     switch (message) {
     case WM_CLOSE: PostQuitMessage(0); return 0;
@@ -91,11 +114,25 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
     case WM_SIZE:
     case WM_MOVE: releaseMouse(); break;
     case WM_LBUTTONDOWN:
+        if (input.inventoryOpen) {
+            SetCapture(window);
+            queueMenuClick(MenuButton::leftDown, lparam);
+            return 0;
+        }
         if (input.captured) input.dig = input.miningHeld = true;
         else captureMouse(window);
         return 0;
-    case WM_RBUTTONDOWN: input.place = input.captured; return 0;
-    case WM_LBUTTONUP: input.miningHeld = false; return 0;
+    case WM_RBUTTONDOWN:
+        if (input.inventoryOpen) queueMenuClick(MenuButton::rightDown, lparam);
+        else input.place = input.captured;
+        return 0;
+    case WM_LBUTTONUP:
+        if (input.inventoryOpen) {
+            queueMenuClick(MenuButton::leftUp, lparam);
+            if (GetCapture() == window) ReleaseCapture();
+        }
+        input.miningHeld = false;
+        return 0;
     case WM_MOUSEWHEEL:
         input.wheelDelta += GET_WHEEL_DELTA_WPARAM(wparam);
         input.selected = (input.selected - input.wheelDelta / WHEEL_DELTA % Hotbar::slots + Hotbar::slots) % Hotbar::slots;
@@ -103,6 +140,10 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         return 0;
     case WM_KEYDOWN:
         if (lparam & (1L << 30)) return 0;
+        if (wparam == VK_TAB || (wparam == VK_ESCAPE && input.inventoryOpen)) {
+            toggleInventory(window);
+            return 0;
+        }
         if (wparam == VK_ESCAPE) releaseMouse();
         if (wparam >= '0' && wparam <= '9')
             input.selected = wparam == '0' ? 9 : int(wparam - '1');
@@ -187,28 +228,29 @@ double memoryMiB() {
 void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::string& notice) {
     const auto hit = world.trace(player.eye(), player.direction(), 6.f);
     if (!hit) return;
-    const auto held = player.hotbar.selectedStack().material;
+    const auto held = player.inventory.hotbar.selectedStack();
     if (dig) {
         const auto target = world.get(hit->block);
-        if (!player.hotbar.canAdd(target)) {
-            notice = "Hotbar full";
+        if (!player.drops.hasRoom()) {
+            notice = "Too many loose items";
             return;
         }
-        if (world.damage(hit->block, miningDamage(target, Tool::hand, held))) {
-            player.hotbar.add(target);
+        if (world.damage(hit->block, miningDamage(target, itemTool(held.item), held.material()))) {
+            const auto c = hit->block;
+            player.drops.spawn({target, 1}, {c.x + .5, c.y + .18, c.z + .5});
             notice.clear();
             if (!world.outdoors()) renderer.rebuild(world);
         }
         return;
     }
 
-    if (held == Material::air || world.get(hit->adjacent) != Material::air ||
-        !world.set(hit->adjacent, held)) return;
+    if (held.material() == Material::air || world.get(hit->adjacent) != Material::air ||
+        !world.set(hit->adjacent, held.material())) return;
     if (world.overlaps(player.feet)) {
         world.set(hit->adjacent, Material::air);
         return;
     }
-    player.hotbar.consume();
+    player.inventory.hotbar.consume();
     notice.clear();
     if (!world.outdoors()) renderer.rebuild(world);
 }
@@ -254,6 +296,16 @@ private:
     HANDLE handle_ = INVALID_HANDLE_VALUE;
 };
 
+Stack readStack(std::istream& in) {
+    unsigned id = 0;
+    std::uint64_t count = 0;
+    if (!(in >> id >> count) || count > std::numeric_limits<unsigned>::max())
+        throw std::runtime_error("Invalid item record.");
+    const Stack stack{Item(id), unsigned(count)};
+    if (!validStack(stack)) throw std::runtime_error("Invalid item stack.");
+    return stack;
+}
+
 void loadPlayer(const std::filesystem::path& root, Player& player) {
     const auto path = root / "player.txt";
     if (!std::filesystem::exists(path)) return;
@@ -262,7 +314,7 @@ void loadPlayer(const std::filesystem::path& root, Player& player) {
     int version = 0, selected = 0, flashlight = 0;
     Player saved;
     if (!(in >> version >> saved.feet.x >> saved.feet.y >> saved.feet.z >>
-          saved.yaw >> saved.pitch >> saved.health >> selected >> flashlight) || version != 1 ||
+          saved.yaw >> saved.pitch >> saved.health >> selected >> flashlight) || (version != 1 && version != 2) ||
         !std::isfinite(saved.feet.x) || !std::isfinite(saved.feet.y) || !std::isfinite(saved.feet.z) ||
         !std::isfinite(saved.yaw) || !std::isfinite(saved.pitch) || !std::isfinite(saved.health) ||
         std::abs(saved.feet.x) >= Overworld::horizontalLimit || std::abs(saved.feet.z) >= Overworld::horizontalLimit ||
@@ -270,15 +322,27 @@ void loadPlayer(const std::filesystem::path& root, Player& player) {
         saved.health < 0 || saved.health > 100 || selected < 0 || selected >= Hotbar::slots ||
         (flashlight != 0 && flashlight != 1))
         throw std::runtime_error("Invalid player save.");
-    for (int i = 0; i < Hotbar::slots; ++i) {
-        int id = 0;
-        unsigned count = 0;
-        if (!(in >> id >> count) || id < 0 || id >= int(Material::count) ||
-            ((id == 0) != (count == 0)))
-            throw std::runtime_error("Invalid hotbar in player save.");
-        saved.hotbar.restore(i, {Material(id), count});
+    const int slots = version == 1 ? Hotbar::slots : Inventory::slots;
+    for (int i = 0; i < slots; ++i) {
+        if (!saved.inventory.restore(i, readStack(in))) throw std::runtime_error("Invalid equipment slot.");
     }
-    saved.hotbar.select(selected);
+    if (version == 2) {
+        saved.inventory.carried = readStack(in);
+        std::size_t count = 0;
+        if (!(in >> count) || count > DropField::limit) throw std::runtime_error("Invalid pickup count.");
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto stack = readStack(in);
+            Vec3 position{};
+            int armed = 0;
+            if (!(in >> position.x >> position.y >> position.z >> armed) ||
+                !std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z) ||
+                std::abs(position.x) >= Overworld::horizontalLimit || std::abs(position.z) >= Overworld::horizontalLimit ||
+                position.y < minY || position.y >= maxY || (armed != 0 && armed != 1) ||
+                !saved.drops.spawn(stack, position, armed == 0))
+                throw std::runtime_error("Invalid world pickup.");
+        }
+    }
+    saved.inventory.hotbar.select(selected);
     player = std::move(saved);
     input.selected = selected;
     input.flashlight = flashlight != 0;
@@ -289,11 +353,18 @@ void savePlayer(const std::filesystem::path& root, const Player& player) {
     std::ofstream out(temporary);
     out.imbue(std::locale::classic());
     out.precision(17);
-    out << 1 << ' ' << player.feet.x << ' ' << player.feet.y << ' ' << player.feet.z << ' '
-        << player.yaw << ' ' << player.pitch << ' ' << player.health << ' ' << player.hotbar.selected()
+    out << 2 << ' ' << player.feet.x << ' ' << player.feet.y << ' ' << player.feet.z << ' '
+        << player.yaw << ' ' << player.pitch << ' ' << player.health << ' ' << player.inventory.hotbar.selected()
         << ' ' << int(input.flashlight) << '\n';
-    for (const auto& stack : player.hotbar.stacks())
-        out << int(stack.material) << ' ' << stack.count << '\n';
+    auto writeStack = [&](Stack stack) { out << unsigned(stack.item) << ' ' << stack.count << '\n'; };
+    for (int i = 0; i < Inventory::slots; ++i) writeStack(player.inventory.at(i));
+    writeStack(player.inventory.carried);
+    out << player.drops.entries().size() << '\n';
+    for (const auto& drop : player.drops.entries()) {
+        writeStack(drop.stack);
+        out << drop.position.x << ' ' << drop.position.y << ' ' << drop.position.z << ' '
+            << int(drop.pickupReady) << '\n';
+    }
     out.close();
     if (!out) throw std::runtime_error("Could not write the player save.");
     std::filesystem::rename(temporary, root / "player.txt");
@@ -302,19 +373,36 @@ void savePlayer(const std::filesystem::path& root, const Player& player) {
 void verifyPlayerCheckpoint(const std::filesystem::path& root) {
     Player source;
     source.feet = {-2.25, 8, 5.75};
-    source.hotbar.select(3);
-    source.hotbar.restore(3, {Material::timber, 2});
+    source.inventory.hotbar.select(3);
+    source.inventory.hotbar.restore(3, {Material::timber, 2});
+    source.inventory.restore(Hotbar::slots, {Material::slate, 14});
+    source.inventory.restore(Inventory::equipmentStart + 1, {Item::helmet, 1});
+    source.inventory.carried = {Material::soil, 2};
+    source.drops.spawn({Item::pick, 1}, {-2.25, 8.08, 5.75}, true);
     savePlayer(root, source);
-    source.hotbar.consume();
+    source.inventory.hotbar.consume();
     savePlayer(root, source);
 
     Player restored;
     loadPlayer(root, restored);
     input.selected = 0;
     if (restored.feet.x != source.feet.x || restored.feet.z != source.feet.z ||
-        restored.hotbar.selected() != 3 || restored.hotbar.selectedStack().material != Material::timber ||
-        restored.hotbar.selectedStack().count != 1)
+        restored.inventory.hotbar.selected() != 3 || restored.inventory.hotbar.selectedStack().material() != Material::timber ||
+        restored.inventory.hotbar.selectedStack().count != 1 ||
+        restored.inventory.at(Hotbar::slots) != Stack{Material::slate, 14} ||
+        restored.inventory.at(Inventory::equipmentStart + 1) != Stack{Item::helmet, 1} ||
+        restored.inventory.carried != Stack{Material::soil, 2} || restored.drops.entries().size() != 1 ||
+        restored.drops.entries()[0].stack != Stack{Item::pick, 1} || restored.drops.entries()[0].pickupReady)
         throw std::runtime_error("Player checkpoint did not round-trip through disk.");
+
+    std::ofstream legacy(root / "player.txt");
+    legacy << "1 .5 8 .5 0 0 100 0 1\n1 7\n";
+    for (int i = 1; i < Hotbar::slots; ++i) legacy << "0 0\n";
+    legacy.close();
+    loadPlayer(root, restored);
+    if (restored.inventory.at(0) != Stack{Material::slate, 7} ||
+        restored.inventory.at(Hotbar::slots).count || !restored.drops.entries().empty())
+        throw std::runtime_error("Legacy hotbar checkpoint failed to load.");
 }
 
 void verifyPlayControls(HWND window, World& world, SceneRenderer& renderer) {
@@ -327,21 +415,66 @@ void verifyPlayControls(HWND window, World& world, SceneRenderer& renderer) {
     std::string notice;
     edit(world, renderer, sample, true, notice);
     edit(world, renderer, sample, true, notice);
-    if (world.get(target) != Material::air || sample.hotbar.selectedStack().material != Material::limestone ||
-        sample.hotbar.selectedStack().count != 1)
-        throw std::runtime_error("Mining failed to collect the damaged block into a stack.");
+    if (world.get(target) != Material::air || sample.inventory.hotbar.selectedStack().count ||
+        sample.drops.entries().size() != 1 || sample.drops.entries().front().stack != Stack{Material::limestone, 1})
+        throw std::runtime_error("Mining failed to spawn a loose block.");
+    sample.drops.tick(world, {.5, 8, 3.2}, sample.inventory, 0);
+    if (!sample.drops.entries().empty() || sample.inventory.hotbar.selectedStack() != Stack{Material::limestone, 1})
+        throw std::runtime_error("Walking onto the block failed to collect it.");
 
     SendMessageW(window, WM_KEYDOWN, '0', 0);
     if (input.selected != 9) throw std::runtime_error("Zero key did not select slot ten.");
     SendMessageW(window, WM_MOUSEWHEEL, MAKEWPARAM(0, WORD(-WHEEL_DELTA)), 0);
     if (input.selected != 0) throw std::runtime_error("Mouse wheel did not wrap to slot one.");
-    sample.hotbar.select(input.selected);
+    sample.inventory.hotbar.select(input.selected);
     edit(world, renderer, sample, false, notice);
-    if (world.get(target) != Material::limestone || sample.hotbar.selectedStack().count != 0 ||
-        sample.hotbar.selectedStack().material != Material::air)
+    if (world.get(target) != Material::limestone || sample.inventory.hotbar.selectedStack().count != 0 ||
+        sample.inventory.hotbar.selectedStack().material() != Material::air)
         throw std::runtime_error("Placement failed to consume and clear the last block.");
     world.set(target, originalTarget);
     world.set(support, originalSupport);
+}
+
+void applyMenuInput(InventoryMenu& menu, const InventoryLayout& layout, Player& player, std::string& notice) {
+    for (const auto& click : input.menuClicks)
+        if (!menu.action(click.button, click.x, click.y, layout, player.inventory, player.drops, player.feet))
+            notice = "Too many loose items";
+    input.menuClicks.clear();
+    if (input.endMenu) {
+        menu.cancelGesture();
+        player.inventory.collect(player.inventory.carried);
+        input.endMenu = false;
+    }
+}
+
+void verifyInventoryWindow(HWND window) {
+    Player sample;
+    sample.inventory.restore(0, {Material::slate, 9});
+    InventoryMenu menu;
+    const InventoryLayout layout(1920, 1080);
+    std::string notice;
+    auto click = [&](UINT message, int index) {
+        const auto r = layout.slots[index];
+        SendMessageW(window, message, 0, MAKELPARAM(r.x + 4, r.y + 4));
+    };
+    SendMessageW(window, WM_KEYDOWN, VK_TAB, 0);
+    if (!input.inventoryOpen) throw std::runtime_error("Tab did not open inventory.");
+    click(WM_LBUTTONDOWN, 0);
+    click(WM_LBUTTONUP, Hotbar::slots);
+    click(WM_RBUTTONDOWN, Hotbar::slots);
+    click(WM_LBUTTONDOWN, 1);
+    click(WM_LBUTTONUP, 1);
+    SendMessageW(window, WM_LBUTTONDOWN, 0, MAKELPARAM(10, 10));
+    SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(10, 10));
+    applyMenuInput(menu, layout, sample, notice);
+    if (sample.inventory.at(Hotbar::slots) != Stack{Material::slate, 4} ||
+        sample.inventory.at(1) != Stack{Material::slate, 1} || sample.inventory.at(0).count ||
+        sample.inventory.carried.count || sample.drops.entries().size() != 1 ||
+        sample.drops.entries().front().stack != Stack{Material::slate, 4})
+        throw std::runtime_error("Inventory drag, split, placement or discard failed.");
+    SendMessageW(window, WM_KEYDOWN, VK_TAB, 0);
+    applyMenuInput(menu, layout, sample, notice);
+    if (input.inventoryOpen) throw std::runtime_error("Tab did not close inventory.");
 }
 
 void benchmarkShelter(World& world) {
@@ -372,6 +505,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
     if (benchmark && !canClearBlock()) throw std::runtime_error("Jump could not clear a full block.");
     Window window;
     window.open(instance, benchmark);
+    if (benchmark) verifyInventoryWindow(window.handle);
     std::filesystem::path root;
     std::optional<SaveLock> saveLock;
     if (!interior) {
@@ -403,7 +537,8 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
         renderer.update(world, player.eye(), world.takeMeshChanges());
     }
     const auto& views = interior ? interiorViews : outdoorViews;
-    auto prior = Clock::now();
+    const auto started = Clock::now();
+    auto prior = started;
     float accumulator = 0, fps = 0, frameMs = 0, miningCooldown = 0, saveElapsed = 0;
     std::vector<double> frameTimes;
     frameTimes.reserve(600);
@@ -411,10 +546,12 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
     double ram = memoryMiB();
     bool captureFailed = false;
     std::string notice;
+    InventoryMenu menu;
     if (benchmark || world.outdoors()) {
-        for (int i = 0; i < 32; ++i) player.hotbar.add(Material::slate);
-        for (int i = 0; i < 24; ++i) player.hotbar.add(Material::timber);
-        for (int i = 0; i < 8; ++i) player.hotbar.add(Material::ember);
+        for (int i = 0; i < 32; ++i) player.inventory.hotbar.add(Material::slate);
+        for (int i = 0; i < 24; ++i) player.inventory.hotbar.add(Material::timber);
+        for (int i = 0; i < 8; ++i) player.inventory.hotbar.add(Material::ember);
+        player.inventory.hotbar.restore(3, {Item::pick, 1});
     }
     if (world.outdoors() && !benchmark) loadPlayer(root, player);
     Gdiplus::GdiplusStartupInput startup;
@@ -463,7 +600,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
         } else {
             world.stream(player.feet);
             float forward = 0, sideways = 0;
-            if (input.captured) {
+            if (input.captured && !input.inventoryOpen) {
                 POINT cursor{};
                 GetCursorPos(&cursor);
                 player.yaw = std::remainder(player.yaw - (cursor.x - input.center.x) * .12f, 360.f);
@@ -474,16 +611,17 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
             }
             accumulator += std::min(elapsed, .1f);
             while (accumulator >= step) {
-                player.move(world, forward, sideways, input.captured && pressed(VK_SPACE));
+                player.move(world, forward, sideways, input.captured && !input.inventoryOpen && pressed(VK_SPACE));
+                player.drops.tick(world, player.feet, player.inventory, step);
                 accumulator -= step;
             }
-            player.hotbar.select(input.selected);
+            player.inventory.hotbar.select(input.selected);
             miningCooldown = std::max(0.f, miningCooldown - elapsed);
-            if (input.dig || (input.miningHeld && miningCooldown == 0)) {
+            if (!input.inventoryOpen && (input.dig || (input.miningHeld && miningCooldown == 0))) {
                 edit(world, renderer, player, true, notice);
                 miningCooldown = .12f;
             }
-            if (input.place) edit(world, renderer, player, false, notice);
+            if (!input.inventoryOpen && input.place) edit(world, renderer, player, false, notice);
             input.dig = input.place = false;
             saveElapsed += elapsed;
             if (saveElapsed >= .5f) {
@@ -501,6 +639,29 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
             if (frame == 821) SendMessageW(window.handle, WM_KEYDOWN, 'F', 0);
         }
 
+        const InventoryLayout layout(width, height);
+        const bool inventoryCapture = benchmark && !interior && frame == 901;
+        const bool dropsCapture = benchmark && !interior && frame == 900;
+        if (dropsCapture) {
+            player.drops.spawn({Material::slate, 4}, {6.5, 8, 3.15});
+            player.drops.spawn({Item::pick, 1}, {6.35, 8, 2.40});
+            player.pitch = -24;
+        }
+        if (inventoryCapture) {
+            SendMessageW(window.handle, WM_KEYDOWN, VK_TAB, 0);
+            player.inventory.restore(Hotbar::slots, {Material::limestone, 27});
+            player.inventory.restore(Hotbar::slots + 1, {Material::grass, 18});
+            player.inventory.restore(Hotbar::slots + 2, {Material::leaves, 5});
+            const auto box = layout.slots[1];
+            SendMessageW(window.handle, WM_RBUTTONDOWN, 0, MAKELPARAM(box.x + 4, box.y + 4));
+        }
+        applyMenuInput(menu, layout, player, notice);
+        POINT cursor{};
+        if (inventoryCapture) cursor = {layout.slots[1].x + 30, layout.slots[1].y + 18};
+        else if (input.inventoryOpen) {
+            GetCursorPos(&cursor);
+            ScreenToClient(window.handle, &cursor);
+        }
         constexpr const char* biomes[]{"DESERT", "PLAINS", "FOREST"};
         const int playerX = int(std::floor(player.feet.x)), playerZ = int(std::floor(player.feet.z));
         const char* location = interior ? "ARCHIVE" : biomes[int(biomeAt(World::defaultSeed, playerX, playerZ))];
@@ -510,8 +671,14 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
         std::snprintf(diagnostics, sizeof(diagnostics), "WORKING SET %.0f MiB   CHUNKS %zu   %s   SEED %u   XYZ %.1f %.1f %.1f",
                       ram, world.activeCount(), location, World::defaultSeed, player.feet.x, player.feet.y, player.feet.z);
         renderer.draw(player.eye(), player.yaw, player.pitch, width, height, window.font,
-                      title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight, player.hotbar, player.health);
+                      title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight, player.inventory, player.health,
+                      player.drops, std::fmod(std::chrono::duration<float>(now - started).count(), 72.f), input.inventoryOpen, cursor.x, cursor.y);
 
+        if (dropsCapture) captureFailed |= !saveFrame(output / "pickups.png", width, height);
+        if (inventoryCapture) {
+            captureFailed |= !saveFrame(output / "inventory.png", width, height);
+            SendMessageW(window.handle, WM_KEYDOWN, VK_TAB, 0);
+        }
         if (flashlightComparison) {
             captureFailed |= !saveFrame(output / (input.flashlight ? "flashlight-on.png" : "flashlight-off.png"),
                                         width, height);
