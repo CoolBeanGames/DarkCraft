@@ -63,3 +63,9 @@ Coal ignited by lava or fire burns indefinitely and emits light. Fire checks obs
 ## Sound and animals
 
 src/game_audio.* plays game-owned WAV assets through XAudio2. The drone and nearby active furnaces loop. Material hits, movement, damage, swings, breaking tools, pickups, mobs and chests use one-shots. src/livestock.* owns nearby prototype sheep and cows. The charged bow resolves a line-of-sight hit and displays a short arrow trail. Melee and arrows apply knockback and damage flashes.
+
+## Title screen and world sessions
+
+src/title.* owns the Windows title and world picker. The original overworld-7241 folder appears as Overworld. New worlds reserve independent save directories and atomically publish a UTF-8 name and unsigned 32-bit seed in world.txt. The game uses that seed for terrain, spawn, biome labels and bug reports. Sibling lock files exclude simultaneous sessions and deletion. Confirmed deletion moves the save to the adjacent deleted-worlds folder. Quit to title and Quit to Windows both flush the active world and player before releasing the session.
+
+Mining in src/main.cpp tracks partial progress on the active player and target only. The damage rate is 75% of the previous rate. Release, aim change, tool change and menus cancel the stroke. The persistent block-state API still stores independent damage and stress.

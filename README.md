@@ -4,7 +4,7 @@ A native Windows voxel survival prototype. The game opens in a permanently dark 
 
 ## Play
 
-Launch `out/playable/Release/DarkCraft.exe`. Click to capture the mouse. WASD moves, Space jumps, and Esc releases the mouse. Hold left click to mine. Press **1 through 0** or scroll to choose a hotbar slot. Right click places a block from the selected stack. Mined blocks drop into the world. Walk over blocks and tools to collect them. Depleted hotbar slots clear. A new overworld starts with slate, timber, torches and a stone pick.
+Launch `out/playable/Release/DarkCraft.exe` and choose Start. Select an existing world or create one with a name and numeric seed. Leave the seed blank for a generated seed. Delete moves the selected save into the recovery folder after confirmation. Click in the world to capture the mouse. WASD moves, Space jumps, and Esc opens Pause. Quit to title and Quit to Windows both save the active world. Hold left click to mine and release it to reset the active mining progress. Press **1 through 0** or scroll to choose a hotbar slot. Right click places a block from the selected stack. Mined blocks drop into the world. Walk over blocks and tools to collect them. Depleted hotbar slots clear. A new overworld starts with slate, timber, torches and a stone pick.
 
 Press F to toggle the flashlight, F1 to queue a bug report, F3 to toggle the test day cycle, F4 to toggle expanded diagnostics, or F12 to save a screenshot. Overworld chunks and your player checkpoint are stored under `%LOCALAPPDATA%/DarkCraft/saves/overworld-7241`.
 
