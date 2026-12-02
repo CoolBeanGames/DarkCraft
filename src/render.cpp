@@ -30,19 +30,41 @@ constexpr int vertices[6][4][3]{
     {{0,0,0},{0,1,0},{1,1,0},{1,0,0}}
 };
 
-constexpr int grassSide = int(Material::count);
+constexpr int lastMaterial=int(Material::count)-1;
+constexpr int atlasWidth=96,atlasHeight=64,faceSize=32;
+// The file's top row is front, top, back. OpenGL stores scanlines bottom first.
+constexpr std::array<int,6> atlasX{2,1,1,0,2,0};
+constexpr std::array<int,6> atlasY{0,0,1,0,1,1};
+void faceUV(int side,float u,float v) {
+    glTexCoord2f((atlasX[side]*faceSize+.5f+u*31)/atlasWidth,
+                 (atlasY[side]*faceSize+.5f+v*31)/atlasHeight);
+}
+void atlasRect(UiRect r,int side=-1) {
+    const auto uv=[&](float x,float y) {
+        if(side<0) glTexCoord2f(x,y);
+        else faceUV(side,x,y);
+    };
+    glBegin(GL_QUADS);
+    uv(0,1);glVertex2i(r.x,r.y);
+    uv(1,1);glVertex2i(r.x+r.width,r.y);
+    uv(1,0);glVertex2i(r.x+r.width,r.y+r.height);
+    uv(0,0);glVertex2i(r.x,r.y+r.height);
+    glEnd();
+}
 void createTexture(unsigned texture, int material) {
-    constexpr int size = 32;
-    std::array<unsigned char, size * size * 3> pixels{};
-    std::uint32_t noise = 91u + unsigned(material);
+    constexpr int size=faceSize;
+    std::array<unsigned char,atlasWidth*atlasHeight*3> pixels{};
+    const auto m=Material(material);
+    for(int side=0;side<6;++side) {
+    std::uint32_t noise = 91u + unsigned(material)*7 + unsigned(side)*123;
     for (int y = 0; y < size; ++y) {
         for (int x = 0; x < size; ++x) {
             noise = noise * 1664525u + 1013904223u;
             const float grain = float(noise >> 24) / 255.f;
             float tone = .68f + grain * .42f;
-            auto color = tint(material == grassSide ? Material::soil : Material(material));
-            if (material == grassSide && y >= 25 + (x * 17 % 5))
-                color = tint(Material::grass);
+            auto color = tint(m);
+            if(m==Material::grass && side!=2)
+                color=(side!=3 && y>=29-(x*17%2)) ? tint(Material::grass) : tint(Material::soil);
             if (material <= int(Material::ironstone)) {
                 const bool joint = y % 16 == 0 || (x + (y >= 16 ? 8 : 0)) % 16 == 0;
                 tone *= joint ? .37f : 1.f + .13f * std::sin(float(x + y) * .43f);
@@ -53,19 +75,35 @@ void createTexture(unsigned texture, int material) {
                 else if (x % 5 == 0) tone *= .4f;
                 else if (y == 8 || y == 24) tone *= 1.45f;
             } else if (material == int(Material::timber)) {
-                tone *= .77f + .23f * std::cos(float(x) * 2.1f);
+                if(side==2 || side==3) {
+                    color={.67f,.49f,.31f};
+                    const float radius=std::hypot(float(x-15),float(y-17));
+                    tone*=radius>14 ? .52f : .84f+.16f*std::cos(radius*2.75f+std::sin(x*.33f));
+                } else tone *= .76f + .24f * std::cos(x*2.1f + std::sin(y*.33f));
             } else if (material == int(Material::growth)) {
                 if (grain < .82f) tone *= .28f;
-            } else if (material == int(Material::stone) || material == int(Material::coalOre) ||
-                       material == int(Material::cobblestone) || material == int(Material::gravel)) {
-                const int size = material == int(Material::gravel) ? 5 : 11;
-                const int tile = (x + y / size * 4) / size + y / size * 11;
-                tone *= .79f + float(tile * 29 % 19) * .023f;
-                const bool seam = y % size == 0 || (x + y / size * 4) % size == 0;
-                if (seam && material != int(Material::stone)) tone *= .65f;
-                if (material == int(Material::coalOre) &&
-                    ((x / 4 * 19 + y / 4 * 53 + x / 8 * y / 8) % 13 < 4) && grain > .12f)
-                    tone *= .18f;
+            } else if (m==Material::stone || m==Material::gravel || m==Material::coalOre || m==Material::cobblestone) {
+                if(m==Material::stone || m==Material::coalOre) {
+                    const float vein=std::sin(x*.37f+y*.16f+1.6f*std::sin(y*.31f))*.11f;
+                    tone*=.94f+vein+.07f*std::cos(y*.63f-x*.39f);
+                    if(m==Material::coalOre && ((x/4*19+y/4*53+x/8*y/8)%13<4) && grain>.12f)
+                        tone*=.21f;
+                } else {
+                    const int span=m==Material::gravel?4:9;
+                    int first=10000,second=10000;
+                    unsigned pigment=0;
+                    for(int dz=-1;dz<=1;++dz) for(int dx=-1;dx<=1;++dx) {
+                        const int bx=x/span+dx,by=y/span+dz;
+                        const unsigned chip=unsigned(bx*131+by*397)*2654435761u;
+                        const auto rx=x-(bx*span+int((chip>>12)%span));
+                        const auto ry=y-(by*span+int((chip>>22)%span));
+                        const int distance=rx*rx+ry*ry;
+                        if(distance<first) {second=first;first=distance;pigment=chip;}
+                        else second=std::min(second,distance);
+                    }
+                    tone*=.76f+float(pigment%19)*.022f;
+                    if(second-first<=2) tone*=.69f;
+                }
             } else if (material>=int(Material::copperOre) && material<=int(Material::diamondOre)) {
                 const bool fleck=(x/4*19+y/4*53+x/8*y/8)%13<4;
                 if (!fleck) color=tint(Material::stone);
@@ -77,30 +115,45 @@ void createTexture(unsigned texture, int material) {
                 else tone*=1.2f;
             } else if (material == int(Material::ladder)) {
                 tone *= (x >= 4 && x < 9) || (x >= 23 && x < 28) || y % 8 < 2 ? 1.f : .14f;
+            } else if (m==Material::furnace || m==Material::furnaceLit) {
+                color=tint(Material::stone);
+                const bool front=side==5, lit=m==Material::furnaceLit;
+                if(front && x>6 && x<25 && y>6 && y<19) {
+                    color=lit?Color{1.f,.33f,.055f}:Color{.15f,.135f,.112f};
+                    const int grate=(x+y/3)%5;
+                    tone*=grate==0?.48f:1.f;
+                } else if((side==2||side==4) && x>11 && x<21 && y>12 && y<20)
+                    tone*=.24f;
+                else tone*=.82f+.15f*std::sin(x*.30f+y*.42f);
+            } else if(bedPart(m)) {
+                color=side==3?Color{.42f,.28f,.19f}:Color{.62f,.12f,.10f};
+                if(side==2 && bedHead(m)) {
+                    const int heading=(int(m)-int(Material::bedNorth))/2;
+                    const bool pillow=heading==0 ? y>18 : heading==1 ? y<13 : heading==2 ? x<13 : x>18;
+                    if(pillow) color={.82f,.77f,.64f};
+                } else if(side!=2 && y<9) color={.42f,.28f,.19f};
             } else if (material == int(Material::chest) || material == int(Material::craftingTable) ||
                        isDoor(Material(material)) || stairs(Material(material)) || material == int(Material::planks) ||
-                       material == int(Material::stoneBrick) || material == int(Material::furnace) ||
-                       material == int(Material::furnaceLit)) {
-                tone *= y % 8 == 0 || (material == int(Material::craftingTable) && x % 8 == 0) ? .47f : 1.f;
-                if (material == int(Material::chest) && x/3 == 5 && y/4 == 4) tone *= 1.7f;
-                if (material == int(Material::furnace) || material == int(Material::furnaceLit)) {
-                    if (x >= 7 && x < 24 && y >= 5 && y < 16) tone *= material == int(Material::furnace) ? .18f : 1.2f;
-                    else if (material == int(Material::furnaceLit)) tone *= .4f;
-                }
+                       material == int(Material::stoneBrick)) {
+                tone *= y % 8 == 0 || (m==Material::craftingTable && side==2 && x%8==0) ? .47f : 1.f;
+                if(m==Material::chest && side==5 && x/3==5 && y/4==4) tone*=1.7f;
+                if(m==Material::craftingTable && side==5 && x>9 && x<22 && y>7 && y<20)
+                    tone*=.64f;
             } else if (material == int(Material::ember)) {
                 tone = 1.f - .45f * grain;
             }
 
-            const int offset = (y * size + x) * 3;
+            const int offset=((atlasY[side]*size+y)*atlasWidth+atlasX[side]*size+x)*3;
             pixels[offset] = static_cast<unsigned char>(std::clamp(color.r * tone, 0.f, 1.f) * 255);
             pixels[offset + 1] = static_cast<unsigned char>(std::clamp(color.g * tone, 0.f, 1.f) * 255);
             pixels[offset + 2] = static_cast<unsigned char>(std::clamp(color.b * tone, 0.f, 1.f) * 255);
         }
     }
+    }
     glBindTexture(GL_TEXTURE_2D, texture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, size, size, 0, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, atlasWidth, atlasHeight, 0, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
 }
 
 void print(unsigned font, int x, int y, const char* text) {
@@ -123,7 +176,7 @@ void icon(Stack stack, UiRect r, const unsigned* textures) {
         glEnable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, textures[int(stack.material())]);
         glColor3f(1, 1, 1);
-        rect(r);
+        atlasRect(r,5);
         glDisable(GL_TEXTURE_2D);
     } else if (stack.item>=Item::rawCopper && stack.item<=Item::diamond) {
         const unsigned offset=unsigned(stack.item)-unsigned(Item::rawCopper);
@@ -195,7 +248,8 @@ void slot(unsigned font, UiRect r, Stack stack, bool highlight, char key, const 
     }
     if (stack.count) {
         char count[16];
-        std::snprintf(count, sizeof(count), "%u", stack.count);
+        const auto uses=durability(stack.item);
+        std::snprintf(count, sizeof(count), "%u", uses ? uses-stack.wear : stack.count);
         const int left = std::max(r.x + 3, r.x + r.width - 4 - int(std::strlen(count)) * 9);
         const int baseline = r.y + r.height - 4;
         glColor3f(.095f, .081f, .06f);
@@ -323,16 +377,16 @@ void drawInventory(unsigned font, int width, int height, const Inventory& invent
         slot(font, {mouseX + 12, mouseY + 12, 42, 42}, inventory.carried, true, 0, textures);
 }
 
-void dropBox(float w, float h, float d, float x, float y, float z) {
+void dropBox(float w,float h,float d,float x,float y,float z,Color color={.81f,.78f,.72f},bool flat=false) {
     constexpr float shades[]{.7f,.9f,1.f,.50f,.85f,.60f};
     constexpr float uv[4][2]{{0,0},{0,1},{1,1},{1,0}};
     glBegin(GL_QUADS);
     for (int face = 0; face < 6; ++face) {
-        const auto shade = shades[face];
-        glColor3f(.81f * shade, .78f * shade, .72f * shade);
+        const auto shade=flat?1.f:shades[face];
+        glColor3f(color.r*shade,color.g*shade,color.b*shade);
         for (int i = 0; i < 4; ++i) {
             const auto v = vertices[face][i];
-            glTexCoord2fv(uv[i]);
+            faceUV(face,uv[i][0],uv[i][1]);
             glVertex3f(x + w * (v[0] - .5f), y + h * (v[1] - .5f), z + d * (v[2] - .5f));
         }
     }
@@ -379,7 +433,8 @@ void drawDrops(const DropField& drops, Vec3 eye, int referenceX, int referenceZ,
 SceneRenderer::~SceneRenderer() {
     release(mesh_);
     for (const auto& [key, mesh] : meshes_) release(mesh);
-    if (textures_[0]) glDeleteTextures(int(Material::count) + 1, textures_);
+    glDeleteTextures(GLsizei(entityTextures_.size()),entityTextures_.data());
+    if (textures_[0]) glDeleteTextures(int(Material::count), textures_);
 }
 
 void SceneRenderer::release(const Mesh& mesh) {
@@ -390,9 +445,40 @@ void SceneRenderer::release(const Mesh& mesh) {
 
 void SceneRenderer::initTextures() {
     if (textures_[0]) return;
-    glGenTextures(int(Material::count) + 1, textures_);
-    for (int material = 1; material <= int(Material::count); ++material)
+    glGenTextures(int(Material::count), textures_);
+    for (int material = 1; material < int(Material::count); ++material)
         createTexture(textures_[material], material);
+}
+
+void SceneRenderer::loadEntityTextures(const std::filesystem::path& directory) {
+    Gdiplus::GdiplusStartupInput startup;
+    ULONG_PTR token=0;
+    if(Gdiplus::GdiplusStartup(&token,&startup,nullptr)!=Gdiplus::Ok) return;
+    constexpr const wchar_t* filenames[]{L"monster.png",L"sheep.png",L"cow.png"};
+    for(std::size_t i=0;i<entityTextures_.size();++i) {
+        Gdiplus::Bitmap image((directory/filenames[i]).c_str());
+        if(image.GetLastStatus()!=Gdiplus::Ok || image.GetWidth()!=atlasWidth || image.GetHeight()!=atlasHeight)
+            continue;
+        Gdiplus::BitmapData layout{};
+        const Gdiplus::Rect rect(0,0,atlasWidth,atlasHeight);
+        if(image.LockBits(&rect,Gdiplus::ImageLockModeRead,PixelFormat32bppARGB,&layout)!=Gdiplus::Ok) continue;
+        std::array<unsigned char,atlasWidth*atlasHeight*4> rgba{};
+        for(int y=0;y<atlasHeight;++y) {
+            const auto row=static_cast<const unsigned char*>(layout.Scan0)+y*layout.Stride;
+            for(int x=0;x<atlasWidth;++x) {
+                const auto output=((atlasHeight-1-y)*atlasWidth+x)*4;
+                rgba[output]=row[x*4+2]; rgba[output+1]=row[x*4+1];
+                rgba[output+2]=row[x*4]; rgba[output+3]=row[x*4+3];
+            }
+        }
+        image.UnlockBits(&layout);
+        glGenTextures(1,&entityTextures_[i]);
+        glBindTexture(GL_TEXTURE_2D,entityTextures_[i]);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,atlasWidth,atlasHeight,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
+    }
+    Gdiplus::GdiplusShutdown(token);
 }
 
 void SceneRenderer::exportContent(const std::filesystem::path& folder) {
@@ -400,20 +486,26 @@ void SceneRenderer::exportContent(const std::filesystem::path& folder) {
     std::filesystem::create_directories(folder/"textures");
     std::ofstream json(folder/"catalog.json");
     json.imbue(std::locale::classic());
-    json<<"{\n  \"schema\": 1, \"texture_size\": 32,\n  \"blocks\": [\n";
-    glViewport(0,0,32,32);
-    glMatrixMode(GL_PROJECTION); glLoadIdentity(); glOrtho(0,32,32,0,-1,1);
+    json<<"{\n  \"schema\": 2, \"texture_width\": 96, \"texture_height\": 64, \"face_size\": 32,\n  \"blocks\": [\n";
+    glViewport(0,0,atlasWidth,atlasHeight);
+    glMatrixMode(GL_PROJECTION); glLoadIdentity(); glOrtho(0,atlasWidth,atlasHeight,0,-1,1);
     glMatrixMode(GL_MODELVIEW); glLoadIdentity();
     glClearColor(0,0,0,1);
     auto capture=[&](const std::string& name) {
-        if (!saveFrame(folder/"textures"/name,32,32)) throw std::runtime_error("Catalog texture export failed.");
+        if (!saveFrame(folder/"textures"/name,atlasWidth,atlasHeight)) throw std::runtime_error("Catalog texture export failed.");
     };
     for(unsigned id=0;id<unsigned(Material::count);++id) {
         const auto material=Material(id);
         const auto& def=block(material);
         const std::string file="block-"+std::to_string(id)+".png";
         glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-        if(id) icon({material,1},{0,0,32,32},textures_);
+        if(id) {
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D,textures_[id]);
+            glColor3f(1,1,1);
+            atlasRect({0,0,atlasWidth,atlasHeight});
+            glDisable(GL_TEXTURE_2D);
+        }
         capture(file);
         if(id) json<<",\n";
         json<<"    {\"id\":"<<id<<",\"name\":\""<<def.name<<"\",\"texture\":\"textures/"<<file
@@ -432,7 +524,8 @@ void SceneRenderer::exportContent(const std::filesystem::path& folder) {
         if(material==Material::air) {
             file="item-"+std::to_string(id)+".png";
             glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-            icon({item,1},{0,0,32,32},textures_);
+            for(int row=0;row<2;++row) for(int col=0;col<3;++col)
+                icon({item,1},{col*faceSize,row*faceSize,faceSize,faceSize},textures_);
             capture(file);
         }
         if(!std::exchange(first,false)) json<<",\n";
@@ -440,7 +533,9 @@ void SceneRenderer::exportContent(const std::filesystem::path& folder) {
             <<"\",\"material_id\":"<<unsigned(material)<<",\"tool\":"<<int(itemTool(item))
             <<",\"tier\":"<<toolTier(item)<<",\"durability\":"<<durability(item)<<"}";
     }
-    json<<"\n  ]\n}\n";
+    json<<"\n  ],\n  \"entities\":[{\"name\":\"Monster\",\"texture\":\"../entities/monster.png\"},"
+          "{\"name\":\"Sheep\",\"texture\":\"../entities/sheep.png\"},"
+          "{\"name\":\"Cow\",\"texture\":\"../entities/cow.png\"}]\n}\n";
     if(!json) throw std::runtime_error("Catalog JSON export failed.");
 }
 
@@ -494,10 +589,10 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
         bool flip;
     };
     struct AmbientFace { Face face; std::array<float, 4> ao; };
-    std::array<std::vector<Face>,grassSide+1> clearFaces;
+    std::array<std::vector<Face>,lastMaterial+1> clearFaces;
     mesh.plants.clear();
-    std::array<std::vector<AmbientFace>, grassSide + 1> groups;
-    std::array<std::vector<LitFace>, grassSide + 1> highlights;
+    std::array<std::vector<AmbientFace>, lastMaterial + 1> groups;
+    std::array<std::vector<LitFace>, lastMaterial + 1> highlights;
     const auto bounces = bakeBounces(world, emitters, std::max(0, lighting_ - 1), originX, originZ);
     for (const Face face : faces) {
         const auto [cell, side, material] = face;
@@ -509,8 +604,7 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
             clearFaces[int(material)].push_back(face);
             continue;
         }
-        const int texture = material == Material::grass && side != 2
-            ? (side == 3 ? int(Material::soil) : grassSide) : int(material);
+        const int texture=int(material);
         const auto ao = lighting_ ? voxelOcclusion(world, face) : std::array{1.f, 1.f, 1.f, 1.f};
         groups[texture].push_back({face, ao});
         if (emitters.empty()) continue;
@@ -577,7 +671,7 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
             boxes[0]=openDoor(material) ? Box{0,0,0,.13f,1,1}:Box{0,0,.44f,1,1,.57f};
         } else if(material==Material::ladder) boxes[0]={0,0,.92f,1,1,.98f};
         else if(material==Material::pane) boxes[0]={0,0,.46f,1,1,.54f};
-        else if(material==Material::bed) boxes[0]={0,0,0,1,.53f,1};
+        else if(bedPart(material)) boxes[0]={0,0,0,1,.5f,1};
         else if(material==Material::hopper) {
             boxes[0]={.37f,0,.37f,.63f,.55f,.63f};
             boxes[1]={.14f,.43f,.14f,.86f,.82f,.86f};segments=2;
@@ -613,8 +707,9 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
             boxes[0]={.13f,0,.29f,.69f,.57f,.64f};
             boxes[segments++]={.42f,0,.43f,.87f,.75f,.8f};
         } else if(liquid(material)) {
-            if(!liquid(world.get({cell.x,cell.y+1,cell.z})))
-                boxes[0].y1=.095f*fluidStrength(material);
+            boxes[0].y1=world.liquidHeight(cell);
+            if(side!=2 && side!=3)
+                boxes[0].y0=world.liquidHeight({cell.x+normal.x,cell.y,cell.z+normal.z});
         }
         for (int segment=0;segment<segments;++segment) {
             if (stairs(material) && side==3 && segment==1) continue;
@@ -623,7 +718,7 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
                 const auto& v=vertices[side][i];
                 const auto color=colors[i];
                 glColor4f(color.r*shade[side],color.g*shade[side],color.b*shade[side],alpha);
-                glTexCoord2fv(uv[i]);
+                faceUV(side,uv[i][0],uv[i][1]);
                 glVertex3f(cell.x-originX+std::lerp(box.x0,box.x1,float(v[0])),
                            cell.y+std::lerp(box.y0,box.y1,float(v[1])),
                            cell.z-originZ+std::lerp(box.z0,box.z1,float(v[2])));
@@ -634,7 +729,7 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
     if (!mesh.terrain) mesh.terrain = glGenLists(1);
     glNewList(mesh.terrain, GL_COMPILE);
     glEnable(GL_TEXTURE_2D);
-    for (int key = 1; key <= grassSide; ++key) {
+    for (int key = 1; key <= lastMaterial; ++key) {
         if (groups[key].empty()) continue;
         glBindTexture(GL_TEXTURE_2D, textures_[key]);
         glBegin(GL_TRIANGLES);
@@ -654,7 +749,7 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
         glNewList(mesh.transparent,GL_COMPILE);
         glEnable(GL_TEXTURE_2D);
         std::array<Color,4> clearTint{};
-        for(int key=1;key<=grassSide;++key) {
+        for(int key=1;key<=lastMaterial;++key) {
             if(clearFaces[key].empty()) continue;
             glBindTexture(GL_TEXTURE_2D,textures_[key]);
             clearTint.fill(liquid(Material(key))?Color{.48f,.62f,.8f}:Color{.78f,.83f,.86f});
@@ -673,7 +768,7 @@ void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Fa
     if (!mesh.lit) mesh.lit = glGenLists(1);
     glNewList(mesh.lit, GL_COMPILE);
     glEnable(GL_TEXTURE_2D);
-    for (int key = 1; key <= grassSide; ++key) {
+    for (int key = 1; key <= lastMaterial; ++key) {
         if (highlights[key].empty()) continue;
         glBindTexture(GL_TEXTURE_2D, textures_[key]);
         glBegin(GL_TRIANGLES);
@@ -709,7 +804,7 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
                          const char* overlay, const char* status, bool detailed, bool flashlight, const Inventory& inventory, float health,
                          const DropField& drops, float seconds, bool menuOpen, int mouseX, int mouseY, const GraphicsOptions& graphics,
                          PausePage pause, float daylight, bool testDay, const SidePanel& side, float swing, std::optional<Vec3> enemy, bool hitFlash, bool dead,const std::array<Animal,2>& livestock, float aim,
-                         std::optional<std::pair<Vec3,Vec3>> arrow,bool sleeping) const {
+                         std::optional<std::pair<Vec3,Vec3>> arrow,bool sleeping, const WorldEffects& effects) const {
     const int distance = graphics.distance;
     const int clipDistance = std::max(64 + 26 * distance, daylight > 0 ? 100 : 64);
     const float litEnd = float(42 + 19 * distance);
@@ -788,20 +883,70 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glDisable(GL_BLEND);
     glFogf(GL_FOG_START, 4.f);
     glFogf(GL_FOG_END, 14.f);
+    if(effects.crack && effects.crackStage>0) {
+        const auto cell=*effects.crack;
+        constexpr float lines[][4]{
+            {.12f,.18f,.36f,.44f},{.36f,.44f,.53f,.53f},{.53f,.53f,.76f,.83f},{.36f,.44f,.20f,.62f},
+            {.53f,.53f,.71f,.40f},{.71f,.40f,.86f,.23f},{.53f,.53f,.47f,.76f},{.47f,.76f,.32f,.88f},
+            {.71f,.40f,.94f,.49f},{.76f,.83f,.94f,.91f},{.36f,.44f,.15f,.39f},{.47f,.76f,.59f,.95f}};
+        glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        glLineWidth(2.f);
+        glBegin(GL_LINES);
+        const float height=bedPart(effects.crackedMaterial)?.5f:1.f;
+        for(int face=0;face<6;++face) {
+            const auto direction=neighbors[face];
+            const auto& o=vertices[face][0];const auto& u=vertices[face][3];const auto& v=vertices[face][1];
+            for(int i=0;i<effects.crackStage*4;++i)
+                for(int pair=0;pair<2;++pair) {
+                    const auto x=lines[i][pair*2],y=lines[i][pair*2+1];
+                    glColor4f(.035f,.022f,.017f,.84f);
+                    glVertex3f(cell.x-referenceX+o[0]+(u[0]-o[0])*x+(v[0]-o[0])*y+direction.x*.002f,
+                        cell.y+height*(o[1]+(u[1]-o[1])*x+(v[1]-o[1])*y)+direction.y*.002f,
+                        cell.z-referenceZ+o[2]+(u[2]-o[2])*x+(v[2]-o[2])*y+direction.z*.002f);
+                }
+        }
+        glEnd(); glLineWidth(1.f);glDisable(GL_BLEND);
+    }
     if (enemy) {
         glPushMatrix();
         glTranslatef(float(enemy->x-referenceX),float(enemy->y),float(enemy->z-referenceZ));
-        glRotatef(float(std::atan2(eye.x-enemy->x,eye.z-enemy->z)*57.29578),0,1,0);
-        glEnable(GL_TEXTURE_2D);
-        glBindTexture(GL_TEXTURE_2D,textures_[int(hitFlash ? Material::ember : Material::slate)]);
-        dropBox(.52f,.82f,.32f,0,.8f,0);
-        dropBox(.43f,.40f,.36f,0,1.42f,0);
-        dropBox(.16f,.47f,.18f,-.14f,.23f,0);
-        dropBox(.16f,.47f,.18f,.14f,.23f,0);
-        glBindTexture(GL_TEXTURE_2D,textures_[int(Material::growth)]);
-        dropBox(.07f,.05f,.025f,-.10f,1.46f,.18f);
-        dropBox(.07f,.05f,.025f,.10f,1.46f,.18f);
-        glDisable(GL_TEXTURE_2D);
+        if(effects.enemyDeath>=1.f) {
+            const float time=(effects.enemyDeath-1.f)/.55f;
+            glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+            glDepthMask(GL_FALSE);glDisable(GL_CULL_FACE);
+            glRotatef(float(std::atan2(eye.x-enemy->x,eye.z-enemy->z)*57.29578),0,1,0);
+            glBegin(GL_QUADS);
+            for(int i=0;i<14;++i) {
+                const float angle=i*2.399963f;
+                const float cx=std::cos(angle)*(.14f+time*.9f),cz=std::sin(angle)*.17f;
+                const float y=.22f+time*(.55f+.09f*i),w=.11f+time*.16f;
+                const float shade=.21f+(i%4)*.07f;
+                glColor4f(shade,shade,shade*.94f,(1-time)*.92f);
+                glVertex3f(cx-w,y-w,cz);glVertex3f(cx+w,y-w,cz);
+                glVertex3f(cx+w,y+w,cz);glVertex3f(cx-w,y+w,cz);
+            }
+            glEnd();glDepthMask(GL_TRUE);glEnable(GL_CULL_FACE);glDisable(GL_BLEND);
+        } else {
+            glRotatef(float(std::atan2(eye.x-enemy->x,eye.z-enemy->z)*57.29578),0,1,0);
+            const auto fall=std::clamp(effects.enemyDeath/.26f,0.f,1.f);
+            glTranslatef(0,.29f*fall,0);
+            glRotatef(89.f*fall,0,0,1);
+            if(!hitFlash) {
+                glEnable(GL_TEXTURE_2D);
+                glBindTexture(GL_TEXTURE_2D,entityTextures_[0]?entityTextures_[0]:textures_[int(Material::slate)]);
+            }
+            const auto body=[&](float w,float h,float d,float x,float y,float z) {
+                dropBox(w,h,d,x,y,z,hitFlash?Color{1,1,1}:Color{.86f,.86f,.86f},hitFlash);
+            };
+            body(.52f,.82f,.32f,0,.8f,0);
+            body(.43f,.40f,.36f,0,1.42f,0);
+            body(.16f,.47f,.18f,-.14f,.23f,0);
+            body(.16f,.47f,.18f,.14f,.23f,0);
+            glDisable(GL_TEXTURE_2D);
+            const auto eyes=hitFlash?Color{1,1,1}:Color{.64f,.84f,.83f};
+            dropBox(.07f,.05f,.025f,-.10f,1.46f,.18f,eyes,true);
+            dropBox(.07f,.05f,.025f,.10f,1.46f,.18f,eyes,true);
+        }
         glPopMatrix();
     }
     for(const auto& animal:livestock) {
@@ -809,12 +954,28 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         const auto p=*animal.feet;
         glPushMatrix();
         glTranslatef(float(p.x-referenceX),float(p.y),float(p.z-referenceZ));
-        glEnable(GL_TEXTURE_2D);
-        glBindTexture(GL_TEXTURE_2D,textures_[int(animal.hit>0?Material::ember:animal.sheep?Material::wool:Material::timber)]);
-        dropBox(.58f,.52f,.86f,0,.7f,0);
-        dropBox(.36f,.38f,.42f,0,.89f,.47f);
-        for(float x:{-.20f,.20f}) for(float z:{-.27f,.27f}) dropBox(.15f,.46f,.15f,x,.24f,z);
+        const auto skin=entityTextures_[animal.sheep?1:2];
+        if(animal.hit<=0) {
+            glEnable(GL_TEXTURE_2D);
+            glBindTexture(GL_TEXTURE_2D,skin?skin:textures_[int(animal.sheep?Material::wool:Material::soil)]);
+        }
+        const bool flash=animal.hit>0;
+        const auto body=[&](float w,float h,float d,float x,float y,float z) {
+            dropBox(w,h,d,x,y,z,flash?Color{1,1,1}:Color{.91f,.91f,.91f},flash);
+        };
+        body(animal.sheep?.65f:.77f,animal.sheep?.52f:.64f,animal.sheep?.86f:1.13f,0,.70f,0);
+        body(animal.sheep?.32f:.42f,.38f,.42f,0,.89f,animal.sheep?.47f:.64f);
+        for(float x:{-.20f,.20f}) for(float z:{-.27f,.27f}) body(.15f,.46f,.15f,x,.24f,z);
         glDisable(GL_TEXTURE_2D);
+        const auto accent=flash?Color{1,1,1}:animal.sheep?Color{.26f,.20f,.17f}:Color{.83f,.74f,.57f};
+        if(animal.sheep) {
+            dropBox(.17f,.067f,.12f,-.23f,1.f,.49f,accent,flash);
+            dropBox(.17f,.067f,.12f,.23f,1.f,.49f,accent,flash);
+        } else {
+            dropBox(.10f,.20f,.093f,-.22f,1.14f,.62f,accent,flash);
+            dropBox(.10f,.20f,.093f,.22f,1.14f,.62f,accent,flash);
+            dropBox(.46f,.17f,.18f,0,.79f,.86f,flash?Color{1,1,1}:Color{.60f,.41f,.36f},flash);
+        }
         glPopMatrix();
     }
     if(arrow) {
@@ -853,6 +1014,7 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
+    if(effects.underwater) glDisable(GL_CULL_FACE);
     drawMeshes(eye,referenceX,referenceZ,2,clipDistance);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
@@ -896,6 +1058,11 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glOrtho(0, width, height, 0, -1, 1);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
+    if(effects.underwater) {
+        glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        glColor4f(.07f,.34f,.68f,.39f);rect({0,0,width,height});
+        glDisable(GL_BLEND);
+    }
     glColor3f(.83f, .81f, .72f);
     glBegin(GL_LINES);
     glVertex2i(width / 2 - 5, height / 2);

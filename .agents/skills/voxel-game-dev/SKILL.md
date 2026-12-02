@@ -12,3 +12,6 @@ Split changes into logical, reversible modules. Keep docs/BLUEPRINT.md current w
 Build and run, test applicable behavior, benchmark, and capture screenshots of the actual build in an end-of-work report. Use a diagnostic view for engine work when helpful. Save local Markdown reports with relative captures, captions, build, scene, settings and capture time. Show evidence in the final response when possible. Record missing verification explicitly. Update the handoff and bug queue. Maintain F1 bug capture and F2 game-only recording as specified in the design once implemented.
 
 Regenerate and commit assets/catalog/catalog.json and its PNGs whenever an item, block, ore, or texture changes. Run the built game with --export-content assets/catalog from the repository root. Verify stable IDs, texture references and packaged assets. The native definitions remain authoritative.
+
+
+Texture atlases are 96 × 64. Each face is 32 × 32. Use front, top, back across the first row and bottom, left, right across the second. Keep entity artwork at the same size and record its model UV mapping in docs/BLUEPRINT.md.

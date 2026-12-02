@@ -9,7 +9,7 @@
 
 namespace darkcraft {
 enum class Sound { dirt, gravel, stone, wood, pickup, playerHurt, mobHurt, swing, toolBreak,
-                   footstep, mob, chestOpen, chestClose, furnace, drone, count };
+                   footstep, mob, chestOpen, chestClose, furnace, drone, sheep, growl, dirtStep, grassStep, gravelStep, stoneStep, woodStep, waterStep, poof, count };
 
 class GameAudio {
 public:

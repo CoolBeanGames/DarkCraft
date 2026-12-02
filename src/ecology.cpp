@@ -73,10 +73,8 @@ bool World::growTree(Cell cell,Vec3 feet) {
 
 bool World::simulateEnvironment(double elapsed,Vec3 feet) {
     bool changed=false;
-    flowTime_+=elapsed;
     floraTime_+=elapsed;
     fireTime_+=elapsed;
-    if(flowTime_>=.15) { flowTime_=0; changed|=simulateFluid(); }
     if(fireTime_>=.35) { fireTime_=0; changed|=simulateFire(); }
     if (floraTime_>=2.) {
         floraTime_=0;
@@ -84,7 +82,11 @@ bool World::simulateEnvironment(double elapsed,Vec3 feet) {
         for(std::size_t i=0;i<count;++i) {
             const auto c=flora_.pop();
             const auto m=get(c);
-            if(m==Material::leaves && !leafSupported(c)) {
+            if(m==Material::leaves) {
+                if(leafSupported(c)) { growth_.erase(c); continue; }
+                const auto delay=1+CellHash{}(c)%6;
+                if(++growth_[c]<delay) { flora_.add(c); continue; }
+                growth_.erase(c);
                 changed |= set(c,Material::air);
                 if (plantDrops_.size()<128) plantDrops_.emplace_back(c,m);
             }
@@ -116,10 +118,23 @@ bool World::simulateEnvironment(double elapsed,Vec3 feet) {
     }
     return changed;
 }
+float World::liquidHeight(Cell cell) const {
+    const auto material=get(cell);
+    if(!liquid(material)) return 0;
+    if(liquid(get(offset(cell,{0,1,0})))) return 1;
+    return fluidStrength(material)*.1f;
+}
 bool World::waterAt(Vec3 point) const {
     const Cell c{int(std::floor(point.x)),int(std::floor(point.y)),int(std::floor(point.z))};
-    const auto m=get(c);
-    return water(m) && (point.y-c.y < fluidStrength(m)*.1 || water(get(offset(c,{0,1,0}))));
+    return water(get(c)) && point.y-c.y<liquidHeight(c);
+}
+float World::heatAt(Vec3 feet) const {
+    const Cell cell{int(std::floor(feet.x)),int(std::floor(feet.y+.025)),int(std::floor(feet.z))};
+    const auto kind=get(cell);
+    if(lava(kind) && feet.y+.025-cell.y<liquidHeight(cell)) return 38.f;
+    if(kind==Material::fire) return 24.f;
+    if(get(offset(cell,{0,-1,0}))==Material::burningCoal && feet.y-cell.y<.16) return 17.f;
+    return 0;
 }
 
 bool World::simulateFluid() {
@@ -252,7 +267,9 @@ bool World::simulateFire() {
                 const auto hit=trace(start,ray,float(distance-exit+.01));
                 if(!hit || hit->block!=target) continue;
             }
+            const auto mate=bedMate(target);
             if(set(target,material==Material::coalBlock?Material::burningCoal:Material::fire)) {
+                if(mate) set(*mate,Material::fire);
                 ignitions_.emplace_back(target,material);
                 changed=true;
             }

@@ -41,6 +41,15 @@ Sound hitSound(Material material) {
     if (block(material).preferredTool==Tool::shovel) return Sound::dirt;
     return Sound::stone;
 }
+Sound footstepSound(const World& world,Vec3 feet) {
+    if(world.waterAt(feet+Vec3{0,.05,0})) return Sound::waterStep;
+    const auto material=world.get({int(std::floor(feet.x)),int(std::floor(feet.y-.06)),int(std::floor(feet.z))});
+    if(material==Material::grass || material==Material::leaves) return Sound::grassStep;
+    if(material==Material::gravel) return Sound::gravelStep;
+    if(block(material).preferredTool==Tool::shovel) return Sound::dirtStep;
+    if(block(material).preferredTool==Tool::axe || bedPart(material)) return Sound::woodStep;
+    return Sound::stoneStep;
+}
 std::filesystem::path gameAssets() {
     std::wstring path(32768,L'\0');
     const auto size=GetModuleFileNameW(nullptr,path.data(),DWORD(path.size()));
@@ -452,7 +461,7 @@ bool interact(World& world, SceneRenderer& renderer, Player& player, HWND window
     if (!hit) return false;
     const auto cell = hit->block;
     const auto kind = world.get(cell);
-    if(kind==Material::bed) {
+    if(bedPart(kind)) {
         Vec3 respawn{cell.x+.5,cell.y+1.,cell.z+.5};
         player.bedSpawn=respawn;
         player.sleeping=!player.sleeping;
@@ -546,7 +555,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
     const auto held = player.inventory.hotbar.selectedStack();
     if (dig) {
         const auto target = world.get(hit->block);
-        if (liquid(target)) {player.mining.reset(); return;}
+        if (liquid(target) || target==Material::fire) {player.mining.reset(); return;}
         const float rate = .75f * miningRate(target, held.item) * (world.waterAt(player.eye()) ? .5f : 1.f);
         if (rate <= 0) { player.mining.reset(); notice = target==Material::coalOre || target==Material::copperOre || target==Material::ironOre ?
             "Requires a stone pick" : "Requires an iron pick"; return; }
@@ -567,13 +576,17 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
         play(hitSound(target));
         player.mining->damage+=rate*seconds;
         const float required=block(target).maxHealth;
+        const auto mate=world.bedMate(hit->block);
         if (player.mining->damage>=required && world.set(hit->block,Material::air)) {
             player.mining.reset();
             if (player.inventory.hotbar.damageTool()) play(Sound::toolBreak);
             const auto c = hit->block;
-            if (target==Material::bed && player.bedSpawn &&
-                int(std::floor(player.bedSpawn->x))==c.x && int(std::floor(player.bedSpawn->z))==c.z &&
-                int(player.bedSpawn->y)==c.y+1) player.bedSpawn.reset();
+            if (mate) world.set(*mate,Material::air);
+            if (bedPart(target) && player.bedSpawn) {
+                const auto p=*player.bedSpawn;
+                const Cell base{int(std::floor(p.x)),int(p.y)-1,int(std::floor(p.z))};
+                if(base==c || (mate && base==*mate)) player.bedSpawn.reset();
+            }
             if (isDoor(target)) {
                 const Cell other{c.x,c.y+(upperDoor(target) ? -1 : 1),c.z};
                 const auto part = world.get(other);
@@ -613,8 +626,17 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
     } else if (torch(material) && !solid(world.get({cell.x,cell.y-1,cell.z}))) return;
     if(material==Material::sapling && world.get({cell.x,cell.y-1,cell.z})!=Material::soil &&
        world.get({cell.x,cell.y-1,cell.z})!=Material::grass) return;
+    if (material==Material::bed) {
+        const auto look=player.direction();
+        const int direction=std::abs(look.x)>std::abs(look.z) ? (look.x>0?3:2) : (look.z>0?1:0);
+        if (!world.placeBed(cell,direction,player.feet)) { notice="Bed needs two clear, supported blocks"; return; }
+        player.inventory.hotbar.consume();
+        notice.clear();
+        if(!world.outdoors()) renderer.rebuild(world);
+        return;
+    }
     const Cell upper{cell.x,cell.y+1,cell.z};
-    if (material == Material::air || (!plug && previous != Material::air)) return;
+    if (material == Material::air || material==Material::fire || (!plug && previous != Material::air)) return;
     if (material == Material::door && (world.get(upper) != Material::air ||
         !solid(world.get({cell.x,cell.y-1,cell.z})))) return;
     if (!world.set(cell,material)) return;
@@ -720,7 +742,7 @@ void loadPlayer(const std::filesystem::path& root, Player& player) {
                 !std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z) ||
                 std::abs(position.x) >= Overworld::horizontalLimit || std::abs(position.z) >= Overworld::horizontalLimit ||
                 position.y < minY || position.y >= maxY || (armed != 0 && armed != 1) ||
-                !saved.drops.spawn(stack, position, armed == 0))
+                (stack.material()!=Material::fire && !saved.drops.spawn(stack, position, armed == 0)))
                 throw std::runtime_error("Invalid world pickup.");
         }
     }
@@ -1156,6 +1178,10 @@ void benchmarkWorldSystems(World& world,Player& player) {
     world.set({3,49,3},Material::lavaSource);
     world.set({4,49,3},Material::coalBlock);
     world.set({0,49,5},Material::eternalTorch);
+    world.placeBed({-1,49,3},1,{.5,49.8,-4.5});
+    world.set({1,49,3},Material::furnace);
+    world.set({-2,49,0},Material::timber);
+    world.set({2,49,0},Material::gravel);
     world.set({-1,49,0},Material::sapling);
     world.set({1,49,0},Material::wildGrass);
     player.feet={.5,49.8,-4.5};
@@ -1224,8 +1250,10 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
     auto worldStorage = interior ? std::make_unique<World>() : std::make_unique<World>(root,seed);
     auto& world = *worldStorage;
     Player player;
+    const auto site=benchmark ? ChunkKey{} : spawnSite(seed);
+    const Vec3 spawn{site.x+.5,surfaceAt(seed,site.x,site.z)+1.,site.z+.5};
     if (world.outdoors()) {
-        player.feet = {.5, surfaceAt(seed, 0, 0) + 1., .5};
+        player.feet = spawn;
         player.yaw = -22;
         player.pitch = -8;
     }
@@ -1237,6 +1265,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         input.flashlight = false;
     }
     SceneRenderer renderer;
+    renderer.loadEntityTextures(gameAssets()/"entities");
     renderer.setLighting(world, input.graphics.lighting);
     renderer.rebuild(world);
     if (benchmark && world.outdoors()) {
@@ -1273,7 +1302,9 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
     std::string notice;
     InventoryMenu menu;
     float hopperTick=0;
-    float stationTick = 0, footstep = 0, mobSound = 0, damageSound = 0;
+    float stationTick = 0, footstep = 0, mobSound = 0, sheepSound=3, damageSound = 0;
+    float monsterStep=0;
+    std::array<float,2> animalSteps{};
     if (benchmark || world.outdoors()) {
         for (int i = 0; i < 32; ++i) player.inventory.hotbar.add(Material::slate);
         for (int i = 0; i < 24; ++i) player.inventory.hotbar.add(Material::timber);
@@ -1376,7 +1407,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             footstep -= elapsed;
             if (footstep<=0 && !player.flying && !player.airborne &&
                 std::hypot(priorFeet.x-player.feet.x,priorFeet.z-player.feet.z)>.005) {
-                play(Sound::footstep);
+                play(footstepSound(world,player.feet));
                 footstep=pressed(VK_SHIFT) ? .29f : .44f;
             }
             player.inventory.hotbar.select(input.selected);
@@ -1427,13 +1458,40 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                 player.bowCharge=0;
             }
             player.arrowTrail=std::max(0.f,player.arrowTrail-elapsed);
-            player.livestock.tick(world,player.feet,std::min(elapsed,.1f));
+            const auto beforeAnimals=player.livestock.animals;
+            player.livestock.tick(world,player.feet,std::min(elapsed,.1f),player.drops);
+            for(std::size_t i=0;i<beforeAnimals.size();++i) {
+                const auto before=beforeAnimals[i].feet;
+                const auto& animal=player.livestock.animals[i];
+                animalSteps[i]-=elapsed;
+                if(!animal.feet) continue;
+                const auto at=*animal.feet;
+                if(std::hypot(at.x-player.feet.x,at.z-player.feet.z)>12 || std::abs(at.y-player.feet.y)>6) continue;
+                if(animal.sheep && (sheepSound-=elapsed)<=0) {play(Sound::sheep);sheepSound=7.5f;}
+                if(before && animalSteps[i]<=0 && animal.motion.grounded(world,at) &&
+                   std::hypot(at.x-before->x,at.z-before->z)>.002) {
+                    play(footstepSound(world,at));
+                    animalSteps[i]=.43f;
+                }
+            }
             if (player.sleeping) {
                 player.health=std::min(100.f,player.health+std::min(elapsed,.1f)*100.f/30);
                 if(player.health>=100) {player.sleeping=false;notice="Rested";}
             }
             player.swingCooldown=std::max(0.f,player.swingCooldown-elapsed);
+            const auto priorEnemy=player.combat.enemy;
+            const auto priorDeath=player.combat.deathAge;
             player.combat.tick(world, player.feet, daylight > 0, std::min(elapsed,.1f), player.health);
+            if(priorDeath>0 && priorDeath<1.f && player.combat.deathAge>=1.f) play(Sound::poof);
+            monsterStep-=elapsed;
+            if(priorEnemy && player.combat.enemy && player.combat.deathAge==0 && monsterStep<=0) {
+                const auto at=*player.combat.enemy;
+                if(player.combat.motion.grounded(world,at) && std::hypot(at.x-priorEnemy->x,at.z-priorEnemy->z)>.002 &&
+                   std::hypot(at.x-player.feet.x,at.z-player.feet.z)<13 && std::abs(at.y-player.feet.y)<7) {
+                    play(footstepSound(world,at));
+                    monsterStep=.36f;
+                }
+            }
             if(player.health<priorHealth) {
                 float reduction=0;
                 for(int i=Inventory::equipmentStart+1;i<Inventory::slots;++i) {
@@ -1444,7 +1502,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             }
             damageSound-=elapsed;
             if (player.health<priorHealth && damageSound<=0) { play(Sound::playerHurt);damageSound=.35f; }
-            if (player.combat.enemy && (mobSound-=elapsed)<=0) { play(Sound::mob); mobSound=5; }
+            if (player.combat.enemy && player.combat.deathAge==0 && (mobSound-=elapsed)<=0) { play(Sound::growl); mobSound=5; }
             player.knockback = player.knockback + std::exchange(player.combat.playerImpulse,Vec3{});
             if (player.health <= 0) {
                 input.dead = true;
@@ -1485,7 +1543,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             }
         }
         if (input.dead && std::exchange(input.respawnPressed,false)) {
-            player.feet = player.bedSpawn.value_or(world.outdoors() ? Vec3{.5,surfaceAt(seed,0,0)+1.,.5}
+            player.feet = player.bedSpawn.value_or(world.outdoors() ? spawn
                                                                     : Vec3{20.5,1,7.5});
             player.health = 100;
             player.airborne = player.flying = player.sleeping = false;
@@ -1601,6 +1659,24 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             GetCursorPos(&cursor);
             ScreenToClient(window.handle, &cursor);
         }
+        const bool effectsCapture=benchmark && !interior && frame==956;
+        const bool underwaterCapture=benchmark && !interior && frame==957;
+        const bool deathCapture=benchmark && !interior && (frame==958||frame==959);
+        if(deathCapture) {
+            player.feet={.5,49.8,-1.5};player.pitch=-17;player.yaw=0;
+            player.combat.enemy=Vec3{.5,49,2.6};
+            player.combat.deathAge=frame==958?.65f:1.24f;
+            player.combat.hitFlash=0;
+        }
+        if(effectsCapture) {
+            player.feet={.5,49.8,-1.5};player.pitch=-17;player.yaw=0;
+            player.combat.enemy=Vec3{2.,49,1.7};
+            player.combat.hitFlash=.22f;
+        }
+        if(underwaterCapture) {
+            player.feet={-3.7,47.98,3.5};player.yaw=90;player.pitch=-6;
+            player.combat.enemy.reset();
+        }
         constexpr const char* biomes[]{"DESERT", "PLAINS", "FOREST"};
         const int playerX = int(std::floor(player.feet.x)), playerZ = int(std::floor(player.feet.z));
         const char* location = interior ? "ARCHIVE" : biomes[int(biomeAt(seed, playerX, playerZ))];
@@ -1609,16 +1685,35 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         std::snprintf(title, sizeof(title), "DARKCRAFT   %s   %.0f FPS   %.2f ms", GraphicsOptions::lightingNames[input.graphics.lighting], fps, frameMs);
         std::snprintf(diagnostics, sizeof(diagnostics), "WORKING SET %.0f MiB   CHUNKS %zu   %s   SEED %u   XYZ %.1f %.1f %.1f",
                       ram, world.activeCount(), location, seed, player.feet.x, player.feet.y, player.feet.z);
+        WorldEffects effects;
+        effects.underwater=world.waterAt(player.eye());
+        effects.enemyDeath=player.combat.deathAge;
+        if(effectsCapture) {
+            effects.crack=Cell{1,49,3};
+            effects.crackedMaterial=Material::furnace;
+            effects.crackStage=3;
+        }
+        if(player.mining) {
+            effects.crack=player.mining->target;
+            effects.crackedMaterial=player.mining->material;
+            effects.crackStage=std::clamp(int(4*player.mining->damage/block(effects.crackedMaterial).maxHealth),0,3);
+        }
         renderer.draw(player.eye(), player.yaw, player.pitch, width, height, window.font,
                       title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight && daylight == 0 && !dayCapture && !distantCapture, player.inventory, player.health,
-                      player.drops, std::fmod(std::chrono::duration<float>(now - started).count(), 72.f), input.inventoryOpen, cursor.x, cursor.y, input.graphics, input.pause, (dayCapture || systemsCapture) ? 1.f : daylight, input.dayTest, side, player.swing / .26f, player.combat.enemy, player.combat.hitFlash > 0, input.dead,
+                      player.drops, std::fmod(std::chrono::duration<float>(now - started).count(), 72.f), input.inventoryOpen, cursor.x, cursor.y, input.graphics, input.pause, (dayCapture || systemsCapture || effectsCapture || underwaterCapture || deathCapture) ? 1.f : daylight, input.dayTest, side, player.swing / .26f, player.combat.enemy, player.combat.hitFlash > 0, input.dead,
                       player.livestock.animals, player.bowCharge, player.arrowTrail>0 ?
-                        std::optional(std::pair{player.arrowStart,player.arrowEnd}):std::nullopt,player.sleeping);
+                        std::optional(std::pair{player.arrowStart,player.arrowEnd}):std::nullopt,player.sleeping,effects);
 
         if(systemsCapture) {
             captureFailed |= !saveFrame(output/"world-systems.png",width,height);
             for(auto& animal:player.livestock.animals) animal.feet.reset();
             player.inventory.hotbar.select(0);
+        }
+        if(effectsCapture) captureFailed|=!saveFrame(output/"cracks-and-hit.png",width,height);
+        if(underwaterCapture) captureFailed|=!saveFrame(output/"underwater.png",width,height);
+        if(deathCapture) {
+            captureFailed|=!saveFrame(output/(frame==958?"mob-fallen.png":"mob-smoke.png"),width,height);
+            player.combat={};
         }
         if (graphicsCapture) {
             captureFailed |= !saveFrame(output / "graphics.png",width,height);
@@ -1664,7 +1759,12 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
         if (input.bugCaptures) {
             --input.bugCaptures;
             const auto root = benchmark ? output.parent_path() / "bug-smoke" : output.parent_path().parent_path() / "bugs";
-            notice = captureBug({player.feet, player.yaw, player.pitch, fps, frameMs, width, height, choice ? choice->path.filename().string() : (interior ? "first-playable" : "overworld-7241"), seed}, root);
+            if(!benchmark) {
+                releaseMouse();
+                if(gameAudio) gameAudio->pause(true);
+            }
+            notice = captureBug({player.feet, player.yaw, player.pitch, fps, frameMs, width, height, choice ? choice->path.filename().string() : (interior ? "first-playable" : "overworld-7241"), seed}, root, benchmark?nullptr:window.handle);
+            if(!benchmark) prior=Clock::now();
             if (benchmark) captureFailed |= !notice.ends_with(" captured");
         }
         if (!benchmark && input.capture) {

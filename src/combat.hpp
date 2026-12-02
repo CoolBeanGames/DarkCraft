@@ -1,14 +1,11 @@
 #pragma once
 
 #include "inventory.hpp"
-#include "world.hpp"
+#include "mob_motion.hpp"
 
 #include <cmath>
 
 namespace darkcraft {
-inline float fallDamage(double depth) {
-    return float(std::clamp(int(std::floor(depth + .04)) - 3, 0, 10) * 10);
-}
 inline float miningRate(Material target, Item item) {
     const auto tool = itemTool(item);
     const int tier=toolTier(item);
@@ -32,10 +29,17 @@ struct Combat {
     float health = 18, playerCooldown = 0, enemyCooldown = 0, respawn = 14;
     int spawnSide = 0;
     Vec3 enemyImpulse{}, playerImpulse{};
-    float hitFlash = 0;
+    float hitFlash = 0, deathAge=0;
+    MobMotion motion;
+
+    void die() {
+        health=0;
+        deathAge=.001f;
+        enemyImpulse={};
+    }
 
     bool attack(const World& world, Vec3 eye, Vec3 aim, Item held, bool arrow = false) {
-        if (!enemy) return false;
+        if (!enemy || deathAge>0) return false;
         const Vec3 target{enemy->x - eye.x, enemy->y + .85 - eye.y, enemy->z - eye.z};
         const double distance = target.x*aim.x + target.y*aim.y + target.z*aim.z;
         const double lateral = target.x*target.x + target.y*target.y + target.z*target.z - distance*distance;
@@ -44,9 +48,10 @@ struct Combat {
         if (playerCooldown <= 0) {
             playerCooldown = .4f;
             health -= arrow ? 7.f : attackDamage(held);
-            enemyImpulse = {aim.x*5.0,0,aim.z*5.0};
+            enemyImpulse = {aim.x*15.0,0,aim.z*15.0};
+            motion.vertical=4.f;
             hitFlash = .22f;
-            if (health <= 0) { enemy.reset(); respawn = 25; }
+            if (health <= 0) die();
         }
         return true;
     }
@@ -55,7 +60,13 @@ struct Combat {
         playerCooldown = std::max(0.f, playerCooldown - seconds);
         enemyCooldown = std::max(0.f, enemyCooldown - seconds);
         hitFlash = std::max(0.f,hitFlash-seconds);
-        if (!world.outdoors() || daytime) { enemy.reset(); return; }
+        if (!world.outdoors() || daytime) { enemy.reset(); deathAge=0; return; }
+        if(enemy && deathAge>0) {
+            deathAge+=seconds;
+            if(deathAge<1.f) motion.tick(world,*enemy,seconds);
+            if(deathAge>=1.55f) {enemy.reset();respawn=25;deathAge=0;}
+            return;
+        }
         if (!enemy) {
             respawn -= seconds;
             if (respawn > 0) return;
@@ -67,7 +78,7 @@ struct Combat {
             for (int y = int(feet.y)+3; y >= int(feet.y)-4; --y) {
                 const Vec3 position{x+.5,double(y),z+.5};
                 if (!world.overlaps(position) && solid(world.get({x,y-1,z}))) {
-                    enemy = position; health = 18; break;
+                    enemy = position; health = 18; enemyImpulse={}; motion={}; break;
                 }
             }
             return;
@@ -90,11 +101,11 @@ struct Combat {
             const double speed = seconds * 1.65 / distance;
             for (const Vec3 delta : {Vec3{dx*speed,0,0}, Vec3{0,0,dz*speed}}) {
                 if (!world.overlaps(p+delta)) p = p+delta;
-                else if (!world.overlaps(p+delta+Vec3{0,1.01,0})) p = p+delta+Vec3{0,1.01,0};
+                else if (motion.grounded(world,p) && !world.overlaps(p+delta+Vec3{0,1.01,0})) motion.vertical=6.5f;
             }
         }
-        if (world.loaded(chunkAt(int(std::floor(p.x)), int(std::floor(p.z)))) &&
-            !world.overlaps(p+Vec3{0,-seconds*3.,0})) p.y -= seconds*3.;
+        health-=motion.tick(world,p,seconds)+world.heatAt(p)*seconds;
+        if(health<=0) die();
     }
 };
 }

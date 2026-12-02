@@ -48,6 +48,7 @@ public:
     World(std::filesystem::path saveRoot, std::uint32_t seed = defaultSeed);
     bool outdoors() const { return bool(overworld_); }
     bool loaded(ChunkKey key) const;
+    bool contains(Cell cell) const;
     std::size_t activeCount() const;
     void stream(Vec3 feet, int size = Overworld::windowSize);
     bool simulateBlocks(double elapsed, Vec3 feet);
@@ -63,9 +64,13 @@ public:
     bool overlaps(Vec3 feet) const;
     BlockState state(Cell cell) const;
     bool damage(Cell cell, float amount);
+    bool placeBed(Cell foot, int direction, Vec3 player);
+    std::optional<Cell> bedMate(Cell cell) const;
     bool setStress(Cell cell, float amount);
     float groundDamage(Vec3 feet) const;
     bool waterAt(Vec3 point) const;
+    float liquidHeight(Cell cell) const;
+    float heatAt(Vec3 feet) const;
     std::vector<Face> exposedFaces() const;
     std::optional<Hit> trace(Vec3 origin, Vec3 direction, float reach, bool lightRay = false, bool throughLiquids = false) const;
 
@@ -74,7 +79,6 @@ private:
     std::unordered_map<Cell, BlockState, CellHash> states_;
     std::unique_ptr<Overworld> overworld_;
     std::unordered_map<Cell, Material, CellHash> lights_;
-    bool contains(Cell cell) const;
     static int localIndex(Cell cell, ChunkKey key);
     void writeState(Cell cell, BlockState state);
     static int index(Cell cell);
@@ -93,7 +97,7 @@ private:
     double fireTime_=0;
     std::unordered_map<Cell,unsigned,CellHash> growth_;
     std::vector<std::pair<Cell,Material>> plantDrops_, ignitions_;
-    double flowTime_=0, floraTime_=0;
+    double floraTime_=0;
     bool simulateEnvironment(double elapsed,Vec3 feet);
     bool simulateFluid();
     bool simulateFire();
@@ -102,7 +106,7 @@ private:
     void scheduleEnvironment(Cell cell,Material previous);
     std::optional<ChunkKey> lastSimulationCenter_;
     int lastSimulationSize_ = 0;
-    double gravityTime_ = 0, grassTime_ = 0;
+    double blockTime_ = 0, grassTime_ = 0;
     bool canGrassSpread(Cell cell) const;
     void scheduleEdit(Cell cell);
     void scheduleColumn(ChunkKey key);

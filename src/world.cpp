@@ -221,6 +221,36 @@ World::World(std::uint32_t seed) {
     }
 }
 
+namespace {
+constexpr std::array<Cell,4> bedDirections{{{0,0,-1},{0,0,1},{-1,0,0},{1,0,0}}};
+}
+std::optional<Cell> World::bedMate(Cell cell) const {
+    const auto material=get(cell);
+    if(!pairedBed(material)) return std::nullopt;
+    const auto direction=bedDirections[(int(material)-int(Material::bedNorth))/2];
+    const int sign=bedHead(material)?-1:1;
+    const Cell mate{cell.x+direction.x*sign,cell.y,cell.z+direction.z*sign};
+    return get(mate)==Material(int(material)+sign) ? std::optional{mate} : std::nullopt;
+}
+bool World::placeBed(Cell foot,int direction,Vec3 player) {
+    if(direction<0 || direction>=int(bedDirections.size())) return false;
+    const auto d=bedDirections[direction];
+    const Cell head{foot.x+d.x,foot.y,foot.z+d.z};
+    for (const auto cell : {foot,head}) {
+        if (!contains(cell) || (outdoors()&&!loaded(chunkAt(cell.x,cell.z))) ||
+            get(cell)!=Material::air || !solid(get({cell.x,cell.y-1,cell.z})) ||
+            get({cell.x,cell.y+1,cell.z})!=Material::air) return false;
+        if (player.y+.001<cell.y+.5 && player.y+1.76>=cell.y &&
+            player.x+.28>=cell.x && player.x-.28<cell.x+1 &&
+            player.z+.28>=cell.z && player.z-.28<cell.z+1) return false;
+    }
+    const auto first=Material(int(Material::bedNorth)+direction*2);
+    if(!set(foot,first)) return false;
+    if(set(head,Material(int(first)+1))) return true;
+    set(foot,Material::air);
+    return false;
+}
+
 bool World::overlaps(Vec3 feet) const {
     const Cell low = cellAt(feet + Vec3{-.28f, .001f, -.28f});
     const Cell high = cellAt(feet + Vec3{.28f, 1.76f, .28f});
@@ -231,11 +261,23 @@ bool World::overlaps(Vec3 feet) const {
                 {
                     if (overworld_ && !loaded(chunkAt(x, z))) return true;
                     const auto material = get({x,y,z});
-                    if (!solid(material)) continue;
+                    if (!solid(material) || (bedPart(material) && feet.y+.001>=y+.5)) continue;
                     if (stairs(material) && feet.y + .001 >= y + .5 && feet.z + .28 <= z + .5) continue;
                     return true;
                 }
     return false;
+}
+
+namespace {
+bool exposeFace(const World& world, Cell cell, Material material, Cell otherCell, Material other,int side) {
+    if(liquid(material)) {
+        if(liquid(other))
+            return side!=2 && side!=3 && world.liquidHeight(cell)>world.liquidHeight(otherCell);
+        // The free surface survives when an overhang touches a shallow liquid cell.
+        return !blocksLight(other) || (side==2 && world.liquidHeight(cell)<1);
+    }
+    return !blocksLight(other) || shaped(material) || stairs(material) || isDoor(material) || material==Material::ladder;
+}
 }
 
 std::vector<Face> World::exposedFaces() const {
@@ -247,8 +289,8 @@ std::vector<Face> World::exposedFaces() const {
                 if (material == Material::air) continue;
                 for (int side = 0; side < int(neighbors.size()); ++side) {
                     const auto n = neighbors[side];
-                    if ((!blocksLight(get({x + n.x, y + n.y, z + n.z})) &&
-                        !(liquid(material)&&liquid(get({x+n.x,y+n.y,z+n.z})))) || shaped(material) && !liquid(material) || stairs(material) || isDoor(material) || material == Material::ladder)
+                    const Cell adjacent{x+n.x,y+n.y,z+n.z};
+                    if (exposeFace(*this,{x,y,z},material,adjacent,get(adjacent),side))
                         faces.push_back({{x, y, z}, side, material});
                 }
             }
@@ -273,8 +315,8 @@ std::vector<Face> World::exposedFaces(ChunkKey key) const {
                     const bool internal = nx >= 0 && nx < chunkSize && nz >= 0 && nz < chunkSize;
                     const Material other = internal ? column->blocks[columnIndex(nx, ny, nz)] :
                         get({ox + nx, ny, oz + nz});
-                    if ((!blocksLight(other) && !(liquid(material)&&liquid(other))) ||
-                        (shaped(material)&&!liquid(material)) || stairs(material) || isDoor(material) || material == Material::ladder) faces.push_back({{ox + x, y, oz + z}, side, material});
+                    if (exposeFace(*this,{ox+x,y,oz+z},material,{ox+nx,ny,oz+nz},other,side))
+                        faces.push_back({{ox+x,y,oz+z},side,material});
                 }
             }
         }
@@ -320,16 +362,26 @@ std::optional<Hit> World::trace(Vec3 origin, Vec3 direction, float reach, bool l
         stride[axis] = d == 0 ? infinity : std::abs(1 / d);
     }
 
+    double entry=0;
     for (;;) {
         if (overworld_ && !loaded(chunkAt(cell.x, cell.z))) return std::nullopt;
         const auto material = get(cell);
-        if (lightRay ? blocksLight(material) :
-            material != Material::air && !(throughLiquids && liquid(material))) return Hit{cell, adjacent};
         int axis = crossing[0] <= crossing[1] ? 0 : 1;
         if (crossing[2] < crossing[axis]) axis = 2;
+        if(!lightRay && bedPart(material)) {
+            const auto top=cell.y+.5;
+            if(origin.y+direction.y*entry<=top) return Hit{cell,adjacent};
+            if(direction.y<0) {
+                const auto surface=(top-origin.y)/direction.y;
+                if(surface<=crossing[axis] && surface<=reach) return Hit{cell,{cell.x,cell.y+1,cell.z}};
+            }
+        } else if (lightRay ? blocksLight(material) :
+            material != Material::air && !(throughLiquids && (liquid(material) || material==Material::fire)))
+            return Hit{cell,adjacent};
         if (crossing[axis] > reach || !std::isfinite(crossing[axis])) return std::nullopt;
         adjacent = cell;
         *coordinates[axis] += step[axis];
+        entry=crossing[axis];
         crossing[axis] += stride[axis];
     }
 }

@@ -48,7 +48,8 @@ int main() try {
     basin.set(gap,Material::soil);
     tickBasin(8);
     if(basin.get(gap)!=Material::soil) return 14;
-    basin.set({22,1,7},Material::stone);
+    for(const auto below:{Cell{22,1,7},Cell{23,1,7},Cell{21,1,7},Cell{22,1,6},Cell{22,1,8}})
+        basin.set(below,Material::stone);
     basin.set({22,2,7},Material::sand);
     tickBasin(5);
     if(basin.get({22,2,7})!=Material::wetSand ||
@@ -81,8 +82,71 @@ int main() try {
     tick(16);
     if(world.get(leaf)!=Material::leaves) return 5;
     world.set(log,Material::air);
-    tick(18);
+    tick(92);
     if(world.get(leaf)!=Material::air) return 6;
+
+    World placement;
+    const Cell bed{20,3,9}, head{20,3,10};
+    for(int z=9;z<=10;++z) {
+        placement.set({20,2,z},Material::stone);
+        placement.set({20,4,z},Material::air);
+    }
+    placement.set(bed,Material::air);
+    placement.set(head,Material::stone);
+    if(placement.placeBed(bed,1,player) || placement.get(head)!=Material::stone ||
+       placement.get(bed)!=Material::air) return 21;
+    placement.set(head,Material::air);
+    if(!placement.placeBed(bed,1,player) || placement.bedMate(bed)!=head ||
+       placement.bedMate(head)!=bed || placement.overlaps({20.5,3.5,9.5}) ||
+       !placement.overlaps({20.5,3.25,9.5})) return 22;
+
+    const Cell grain{20,5,9}, diagonal{21,4,9};
+    placement.set({20,4,9},Material::stone);
+    placement.set({19,4,9},Material::stone);
+    placement.set({20,4,8},Material::stone);
+    placement.set({20,4,10},Material::stone);
+    placement.set(diagonal,Material::air);
+    placement.set(grain,Material::sand);
+    placement.simulateBlocks(.15,player);
+    if(placement.get(grain)!=Material::air || placement.get(diagonal)!=Material::sand) return 23;
+
+    World mesh;
+    const Cell tall{20,4,9},low{21,4,9};
+    mesh.set(tall,Material::lava10);
+    mesh.set(low,Material::lava4);
+    if(mesh.liquidHeight(tall)!=1.f || mesh.liquidHeight(low)>.401f ||
+       !std::ranges::any_of(mesh.exposedFaces(),[&](const Face& face){return face.cell==tall&&face.side==0;}))
+        return 24;
+    if(mesh.heatAt({20.5,4,9.5})<=0 || miningYield(Material::fire)!=Item(Material::air)) return 25;
+
+    DropField loose;
+    Inventory pickup;
+    placement.set({21,6,9},Material::sand);
+    if(!loose.spawn({Material::stone,1},{21.5,6.12,9.5})) return 28;
+    loose.tick(placement,player,pickup,.01);
+    if(loose.entries().empty() || std::floor(loose.entries()[0].position.x)==21 &&
+       std::floor(loose.entries()[0].position.y)==6 && std::floor(loose.entries()[0].position.z)==9) return 29;
+
+    World fallWorld;
+    for(int y=2;y<=13;++y) fallWorld.set({20,y,7},Material::air);
+    fallWorld.set({20,1,7},Material::stone);
+    Vec3 body{20.5,11,7.5};
+    MobMotion motion;
+    float fall=0;
+    for(int i=0;i<120;++i) fall+=motion.tick(fallWorld,body,.016f);
+    if(fall<50 || std::abs(body.y-2.)>.02) return 30;
+
+    std::array<int,3> spawnHeights{};
+    for(int i=0;i<3;++i) {
+        const auto seed=std::array<std::uint32_t,3>{7241,9031,50912}[i];
+        const auto at=spawnSite(seed);
+        spawnHeights[i]=surfaceAt(seed,at.x,at.z);
+        const auto key=chunkAt(at.x,at.z);
+        const auto column=generateColumn(seed,key);
+        if(std::ranges::any_of(column.blocks,[](Material m){return sourceFluid(m);}) ||
+           !solid(column.blocks[columnIndex(at.x-key.x*chunkSize,spawnHeights[i],at.z-key.z*chunkSize)])) return 31;
+    }
+    if(spawnHeights[0]==spawnHeights[1] && spawnHeights[1]==spawnHeights[2]) return 32;
 
     StationBook book;
     DropField drops;
@@ -112,6 +176,16 @@ int main() try {
     if(inventory.at(11).count || book.at(receiver).chest[1].count!=4) return 9;
     slots.quickMove(Inventory::slots+1);
     if(inventory.at(0)!=Stack{Material::stone,4} || book.at(receiver).chest[1].count) return 10;
+    for(int i=0;i<chestSize;++i) book.at(receiver).chest[i]={Material::stone,64};
+    const auto capacity=stackLimit(Item(Material::planks));
+    book.at(receiver).chest[0]={Material::planks,capacity-1};
+    inventory.restore(11,{Material::planks,5});
+    slots.quickMove(11);
+    if(inventory.at(11)!=Stack{Material::planks,5} || book.at(receiver).chest[0].count!=capacity-1) return 26;
+    book.at(receiver).chest[1]={};
+    slots.quickMove(11);
+    if(inventory.at(11).count || book.at(receiver).chest[0].count!=capacity ||
+       book.at(receiver).chest[1]!=Stack{Material::planks,4}) return 27;
     if(miningRate(Material::ironOre,Item::pick)<=0 || miningRate(Material::goldOre,Item::pick)!=0 ||
        miningRate(Material::obsidian,Item(197))<=0) return 11;
     auto worn=Stack{Item::pick,1,131};

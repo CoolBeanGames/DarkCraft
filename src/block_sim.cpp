@@ -1,12 +1,29 @@
 #include "world.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace darkcraft {
 namespace {
 constexpr std::array<Cell, 4> lateral{{{1,0,0}, {-1,0,0}, {0,0,1}, {0,0,-1}}};
 Cell above(Cell cell) { return {cell.x, cell.y + 1, cell.z}; }
 Cell below(Cell cell) { return {cell.x, cell.y - 1, cell.z}; }
+
+bool emptyForGravity(const World& world,Cell cell) {
+    return world.contains(cell) && (!world.outdoors()||world.loaded(chunkAt(cell.x,cell.z))) &&
+        world.get(cell)==Material::air;
+}
+std::optional<Cell> gravityTarget(const World& world,Cell source) {
+    const auto down=below(source);
+    if(emptyForGravity(world,down)) return down;
+    const auto start=CellHash{}(source)%lateral.size();
+    for(std::size_t i=0;i<lateral.size();++i) {
+        const auto d=lateral[(start+i)%lateral.size()];
+        const Cell diagonal{down.x+d.x,down.y,down.z+d.z};
+        if(emptyForGravity(world,diagonal)) return diagonal;
+    }
+    return std::nullopt;
+}
 
 bool touchesPlayer(Cell c, Vec3 feet) {
     return feet.x + .28 >= c.x && feet.x - .28 < c.x + 1 &&
@@ -45,8 +62,14 @@ bool World::canGrassSpread(Cell cell) const {
 
 void World::scheduleEdit(Cell cell) {
     const auto upper = above(cell);
-    if (falls(get(cell)) && contains(below(cell)) && get(below(cell)) == Material::air) gravity_.add(cell);
-    if (falls(get(upper)) && get(cell) == Material::air) gravity_.add(upper);
+    if(falls(get(cell))) gravity_.add(cell);
+    if(get(cell)==Material::air) {
+        if(falls(get(upper))) gravity_.add(upper);
+        for(const auto offset:lateral) {
+            const Cell diagonal{upper.x+offset.x,upper.y,upper.z+offset.z};
+            if(falls(get(diagonal))) gravity_.add(diagonal);
+        }
+    }
 
     if (canGrassSpread(cell)) grass_.add(cell);
     if (canGrassSpread(below(cell))) grass_.add(below(cell));
@@ -71,8 +94,12 @@ void World::scheduleColumn(ChunkKey key) {
                 if (material==Material::leaves||material==Material::sapling||torch(material)) flora_.add(cell);
                 if (liquid(material)||material==Material::fire||material==Material::burningCoal)
                     scheduleEnvironment(cell,material);
-                if (falls(material) && column->blocks[columnIndex(x, y - 1, z)] == Material::air)
-                    gravity_.add(cell);
+                if(falls(material) && gravityTarget(*this,cell)) gravity_.add(cell);
+                if((x==0 || x==chunkSize-1 || z==0 || z==chunkSize-1) && material==Material::air)
+                    for(const auto d:lateral) {
+                        const Cell neighbor{cell.x+d.x,cell.y+1,cell.z+d.z};
+                        if(falls(get(neighbor))) gravity_.add(neighbor);
+                    }
                 if (material == Material::soil && canGrassSpread(cell)) grass_.add(cell);
                 if (material == Material::grass &&
                     (x == 0 || z == 0 || x == chunkSize - 1 || z == chunkSize - 1))
@@ -84,26 +111,35 @@ void World::scheduleColumn(ChunkKey key) {
 
 bool World::simulateBlocks(double elapsed, Vec3 feet) {
     bool changed = false;
-    gravityTime_ += elapsed;
-    grassTime_ += elapsed;
-    if (gravityTime_ >= .08) {
-        gravityTime_ = 0;
-        const auto count = std::min<std::size_t>(96, gravity_.pending.size());
-        for (std::size_t i = 0; i < count; ++i) {
-            const auto from = gravity_.pop();
-            const auto material = get(from);
-            const auto to = below(from);
-            if (!falls(material) || !contains(to) || get(to) != Material::air) continue;
-            if (touchesPlayer(to, feet)) {
+    constexpr double interval=.15;
+    blockTime_+=elapsed;
+    grassTime_+=elapsed;
+    if(blockTime_+1e-8>=interval) {
+        blockTime_=std::fmod(blockTime_+1e-8,interval);
+        // Reserve destinations before editing so each grain moves at most one cell.
+        struct Move { Cell from,to; Material material; BlockState state; };
+        std::vector<Move> moves;
+        std::unordered_set<Cell,CellHash> destinations;
+        const auto count=std::min<std::size_t>(384,gravity_.pending.size());
+        for(std::size_t i=0;i<count;++i) {
+            const auto from=gravity_.pop();
+            const auto material=get(from);
+            if(!falls(material)) continue;
+            const auto to=gravityTarget(*this,from);
+            if(!to) continue;
+            if(touchesPlayer(*to,feet) || !destinations.insert(*to).second) {
                 gravity_.add(from);
                 continue;
             }
-            const auto local = state(from);
-            set(from, Material::air);
-            set(to, material);
-            writeState(to, local);
-            changed = true;
+            moves.push_back({from,*to,material,state(from)});
         }
+        for(const auto& move:moves) {
+            set(move.from,Material::air);
+            set(move.to,move.material);
+            writeState(move.to,move.state);
+            changed=true;
+        }
+        changed|=simulateFluid();
     }
     if (grassTime_ >= 2.5) {
         grassTime_ = 0;

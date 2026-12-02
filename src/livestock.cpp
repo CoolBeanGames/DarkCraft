@@ -3,7 +3,17 @@
 #include <cmath>
 
 namespace darkcraft {
-void Livestock::tick(const World& world,Vec3 player,float dt) {
+namespace {
+void dropAnimal(Animal& animal,DropField& drops) {
+    if(drops.entries().size()+2>DropField::limit) {animal.health=1;return;}
+    const auto point=*animal.feet+Vec3{0,.36,0};
+    drops.scatter({animal.sheep?Item::sheepMeat:Item::cowMeat,2},point,0);
+    drops.scatter(animal.sheep?Stack{Material::wool,1}:Stack{Item::leather,2},point,1);
+    animal.feet.reset();
+    animal.timer=35;
+}
+}
+void Livestock::tick(const World& world,Vec3 player,float dt,DropField& drops) {
     if(!world.outdoors()) return;
     for(auto& animal:animals) {
         animal.hit=std::max(0.f,animal.hit-dt);
@@ -15,7 +25,7 @@ void Livestock::tick(const World& world,Vec3 player,float dt) {
             for(int y=int(player.y)+8;y>=int(player.y)-8;--y) {
                 const Vec3 p{x+.5,double(y),z+.5};
                 if(world.overlaps(p) || !solid(world.get({x,y-1,z}))) continue;
-                animal.feet=p; animal.health=10; animal.impulse={}; break;
+                animal.feet=p; animal.health=10; animal.impulse={}; animal.motion={}; break;
             }
             continue;
         }
@@ -24,8 +34,15 @@ void Livestock::tick(const World& world,Vec3 player,float dt) {
         const auto step=animal.impulse * dt;
         if(!world.overlaps(p+step)) p=p+step;
         animal.impulse=animal.impulse*std::max(0.f,1.f-dt*6);
-        const Vec3 down{0,-3.0*dt,0};
-        if(!world.overlaps(p+down)) p=p+down;
+        animal.phase+=dt;
+        if(animal.motion.grounded(world,p) && std::sin(animal.phase*.73f)>.2f) {
+            const auto heading=animal.phase*.44f+(animal.sheep?0.f:2.3f);
+            const Vec3 walk{std::sin(heading)*dt*.78,0,std::cos(heading)*dt*.78};
+            const auto next=p+walk;
+            if(!world.overlaps(next)) p=next;
+        }
+        animal.health-=animal.motion.tick(world,p,dt)+world.heatAt(p)*dt;
+        if(animal.health<=0) dropAnimal(animal,drops);
     }
 }
 bool Livestock::attack(const World& world,Vec3 origin,Vec3 aim,float reach,float damage,DropField& drops) {
@@ -46,13 +63,7 @@ bool Livestock::attack(const World& world,Vec3 origin,Vec3 aim,float reach,float
     selected->health-=damage;
     selected->impulse={aim.x*5,0,aim.z*5};
     selected->hit=.23f;
-    if(selected->health<=0) {
-        if (drops.entries().size()+2>DropField::limit) { selected->health=1; return true; }
-        const auto point=*selected->feet+Vec3{0,.36,0};
-        drops.scatter({selected->sheep?Item::sheepMeat:Item::cowMeat,2},point,0);
-        drops.scatter(selected->sheep?Stack{Material::wool,1}:Stack{Item::leather,2},point,1);
-        selected->feet.reset(); selected->timer=35;
-    }
+    if(selected->health<=0) dropAnimal(*selected,drops);
     return true;
 }
 }

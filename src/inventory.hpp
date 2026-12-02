@@ -75,6 +75,8 @@ constexpr std::string_view itemName(Item item) {
     }
 }
 constexpr Item miningYield(Material material) {
+    if (bedPart(material)) return Item(Material::bed);
+    if (material==Material::fire) return Item(Material::air);
     if (torch(material)) return Item(permanentTorch(material) ? Material::eternalTorch : Material::ember);
     if (material>=Material::copperOre && material<=Material::diamondOre)
         return Item(unsigned(Item::rawCopper)+unsigned(material)-unsigned(Material::copperOre));

@@ -1,5 +1,5 @@
 {
-  "schema": 1, "texture_size": 32,
+  "schema": 2, "texture_width": 96, "texture_height": 64, "face_size": 32,
   "blocks": [
     {"id":0,"name":"Air","texture":"textures/block-0.png","mass":0,"health":0,"contact_damage":0,"resistance":0,"effective_tool":0,"effective_block":0,"emission":0,"light_radius":0,"mined_item":0},
     {"id":1,"name":"Slate","texture":"textures/block-1.png","mass":22,"health":12,"contact_damage":0,"resistance":2,"effective_tool":1,"effective_block":3,"emission":0,"light_radius":0,"mined_item":1},
@@ -83,7 +83,15 @@
     {"id":79,"name":"Wet sand","texture":"textures/block-79.png","mass":17,"health":5,"contact_damage":0,"resistance":0,"effective_tool":3,"effective_block":0,"emission":0,"light_radius":0,"mined_item":79},
     {"id":80,"name":"Coal block","texture":"textures/block-80.png","mass":18,"health":12,"contact_damage":0,"resistance":1,"effective_tool":1,"effective_block":0,"emission":0,"light_radius":0,"mined_item":80},
     {"id":81,"name":"Burning coal","texture":"textures/block-81.png","mass":18,"health":12,"contact_damage":17,"resistance":1,"effective_tool":1,"effective_block":0,"emission":1,"light_radius":10,"mined_item":80},
-    {"id":82,"name":"Fire","texture":"textures/block-82.png","mass":0,"health":1,"contact_damage":24,"resistance":0,"effective_tool":0,"effective_block":0,"emission":0.85,"light_radius":9,"mined_item":82}
+    {"id":82,"name":"Fire","texture":"textures/block-82.png","mass":0,"health":1,"contact_damage":24,"resistance":0,"effective_tool":0,"effective_block":0,"emission":0.85,"light_radius":9,"mined_item":0},
+    {"id":83,"name":"Bed north foot","texture":"textures/block-83.png","mass":7,"health":6,"contact_damage":0,"resistance":0,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":45},
+    {"id":84,"name":"Bed north head","texture":"textures/block-84.png","mass":7,"health":6,"contact_damage":0,"resistance":0,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":45},
+    {"id":85,"name":"Bed south foot","texture":"textures/block-85.png","mass":7,"health":6,"contact_damage":0,"resistance":0,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":45},
+    {"id":86,"name":"Bed south head","texture":"textures/block-86.png","mass":7,"health":6,"contact_damage":0,"resistance":0,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":45},
+    {"id":87,"name":"Bed west foot","texture":"textures/block-87.png","mass":7,"health":6,"contact_damage":0,"resistance":0,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":45},
+    {"id":88,"name":"Bed west head","texture":"textures/block-88.png","mass":7,"health":6,"contact_damage":0,"resistance":0,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":45},
+    {"id":89,"name":"Bed east foot","texture":"textures/block-89.png","mass":7,"health":6,"contact_damage":0,"resistance":0,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":45},
+    {"id":90,"name":"Bed east head","texture":"textures/block-90.png","mass":7,"health":6,"contact_damage":0,"resistance":0,"effective_tool":2,"effective_block":0,"emission":0,"light_radius":0,"mined_item":45}
   ],
   "items": [
     {"id":1,"name":"Slate","texture":"textures/block-1.png","material_id":1,"tool":0,"tier":0,"durability":0},
@@ -168,6 +176,14 @@
     {"id":80,"name":"Coal block","texture":"textures/block-80.png","material_id":80,"tool":0,"tier":0,"durability":0},
     {"id":81,"name":"Burning coal","texture":"textures/block-81.png","material_id":81,"tool":0,"tier":0,"durability":0},
     {"id":82,"name":"Fire","texture":"textures/block-82.png","material_id":82,"tool":0,"tier":0,"durability":0},
+    {"id":83,"name":"Bed north foot","texture":"textures/block-83.png","material_id":83,"tool":0,"tier":0,"durability":0},
+    {"id":84,"name":"Bed north head","texture":"textures/block-84.png","material_id":84,"tool":0,"tier":0,"durability":0},
+    {"id":85,"name":"Bed south foot","texture":"textures/block-85.png","material_id":85,"tool":0,"tier":0,"durability":0},
+    {"id":86,"name":"Bed south head","texture":"textures/block-86.png","material_id":86,"tool":0,"tier":0,"durability":0},
+    {"id":87,"name":"Bed west foot","texture":"textures/block-87.png","material_id":87,"tool":0,"tier":0,"durability":0},
+    {"id":88,"name":"Bed west head","texture":"textures/block-88.png","material_id":88,"tool":0,"tier":0,"durability":0},
+    {"id":89,"name":"Bed east foot","texture":"textures/block-89.png","material_id":89,"tool":0,"tier":0,"durability":0},
+    {"id":90,"name":"Bed east head","texture":"textures/block-90.png","material_id":90,"tool":0,"tier":0,"durability":0},
     {"id":128,"name":"Stone pick","texture":"textures/item-128.png","material_id":0,"tool":1,"tier":2,"durability":132},
     {"id":129,"name":"Helmet","texture":"textures/item-129.png","material_id":0,"tool":0,"tier":0,"durability":0},
     {"id":130,"name":"Armor","texture":"textures/item-130.png","material_id":0,"tool":0,"tier":0,"durability":0},
@@ -261,5 +277,6 @@
     {"id":252,"name":"Leather legs","texture":"textures/item-252.png","material_id":0,"tool":0,"tier":0,"durability":0},
     {"id":253,"name":"Leather boots","texture":"textures/item-253.png","material_id":0,"tool":0,"tier":0,"durability":0},
     {"id":254,"name":"Leather gloves","texture":"textures/item-254.png","material_id":0,"tool":0,"tier":0,"durability":0}
-  ]
+  ],
+  "entities":[{"name":"Monster","texture":"../entities/monster.png"},{"name":"Sheep","texture":"../entities/sheep.png"},{"name":"Cow","texture":"../entities/cow.png"}]
 }

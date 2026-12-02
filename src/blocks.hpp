@@ -9,7 +9,7 @@ enum class Material : std::uint8_t {
     air, slate, limestone, ironstone, timber, books, growth, ember,
     soil, grass, sand, leaves, stone, cobblestone, gravel, coalOre, planks, craftingTable, chest, furnace, furnaceLit,
     door, doorOpen, ladder, woodStairs, stoneStairs, stoneBrick, doorUpper, doorUpperOpen,
-    copperOre, ironOre, goldOre, sapphireOre, diamondOre, copperBlock, ironBlock, goldBlock, sapphireBlock, diamondBlock, fence, eternalTorch, hopper, glass, pane, wool, bed, wildGrass, sapling, obsidian, wallTorchXPos, wallTorchXNeg, wallTorchZPos, wallTorchZNeg, eternalWallXPos, eternalWallXNeg, eternalWallZPos, eternalWallZNeg, waterSource, water1, water2, water3, water4, water5, water6, water7, water8, water9, water10, lavaSource, lava1, lava2, lava3, lava4, lava5, lava6, lava7, lava8, lava9, lava10, wetSand, coalBlock, burningCoal, fire, count
+    copperOre, ironOre, goldOre, sapphireOre, diamondOre, copperBlock, ironBlock, goldBlock, sapphireBlock, diamondBlock, fence, eternalTorch, hopper, glass, pane, wool, bed, wildGrass, sapling, obsidian, wallTorchXPos, wallTorchXNeg, wallTorchZPos, wallTorchZNeg, eternalWallXPos, eternalWallXNeg, eternalWallZPos, eternalWallZNeg, waterSource, water1, water2, water3, water4, water5, water6, water7, water8, water9, water10, lavaSource, lava1, lava2, lava3, lava4, lava5, lava6, lava7, lava8, lava9, lava10, wetSand, coalBlock, burningCoal, fire, bedNorth, bedNorthEnd, bedSouth, bedSouthEnd, bedWest, bedWestEnd, bedEast, bedEastEnd, count
 };
 enum class Tool : std::uint8_t { hand, pick, axe, shovel, hoe, sword };
 
@@ -111,6 +111,14 @@ inline constexpr std::array<BlockDefinition, int(Material::count)> catalog{{
     {"Coal block",18,12,1,0,Tool::pick,Material::air,{.24f,.22f,.20f},0,0},
     {"Burning coal",18,12,1,17,Tool::pick,Material::air,{.78f,.39f,.14f},1,10},
     {"Fire",0,1,0,24,Tool::hand,Material::air,{1.f,.43f,.08f},.85f,9},
+    {"Bed north foot",7,6,0,0,Tool::axe,Material::air,{.68f,.21f,.18f},0,0},
+    {"Bed north head",7,6,0,0,Tool::axe,Material::air,{.68f,.21f,.18f},0,0},
+    {"Bed south foot",7,6,0,0,Tool::axe,Material::air,{.68f,.21f,.18f},0,0},
+    {"Bed south head",7,6,0,0,Tool::axe,Material::air,{.68f,.21f,.18f},0,0},
+    {"Bed west foot",7,6,0,0,Tool::axe,Material::air,{.68f,.21f,.18f},0,0},
+    {"Bed west head",7,6,0,0,Tool::axe,Material::air,{.68f,.21f,.18f},0,0},
+    {"Bed east foot",7,6,0,0,Tool::axe,Material::air,{.68f,.21f,.18f},0,0},
+    {"Bed east head",7,6,0,0,Tool::axe,Material::air,{.68f,.21f,.18f},0,0},
 }};
 
 constexpr const BlockDefinition& block(Material material) { return catalog[int(material)]; }
@@ -121,6 +129,9 @@ constexpr bool isDoor(Material m) {
 }
 constexpr bool openDoor(Material m) { return m == Material::doorOpen || m == Material::doorUpperOpen; }
 constexpr bool upperDoor(Material m) { return m == Material::doorUpper || m == Material::doorUpperOpen; }
+constexpr bool bedPart(Material m) { return m==Material::bed || (m>=Material::bedNorth && m<=Material::bedEastEnd); }
+constexpr bool pairedBed(Material m) { return m>=Material::bedNorth && m<=Material::bedEastEnd; }
+constexpr bool bedHead(Material m) { return pairedBed(m) && (int(m)-int(Material::bedNorth))%2==1; }
 constexpr bool stairs(Material m) { return m == Material::woodStairs || m == Material::stoneStairs; }
 constexpr bool liquid(Material m) { return m>=Material::waterSource && m<=Material::lava10; }
 constexpr bool sourceFluid(Material m) { return m==Material::waterSource || m==Material::lavaSource; }
@@ -144,9 +155,9 @@ constexpr bool plant(Material m) { return m==Material::wildGrass || m==Material:
 constexpr bool solid(Material m) {
     return m != Material::air && !openDoor(m) && m!=Material::ladder && !torch(m) && !plant(m) && !liquid(m) && m!=Material::fire;
 }
-constexpr bool blocksLight(Material m) { return solid(m) && m!=Material::glass && m!=Material::pane; }
+constexpr bool blocksLight(Material m) { return solid(m) && m!=Material::glass && m!=Material::pane && !bedPart(m); }
 constexpr bool shaped(Material m) { return torch(m) || plant(m) || liquid(m) || m==Material::fire || m==Material::pane ||
-    m==Material::fence || m==Material::bed || m==Material::hopper; }
+    m==Material::fence || bedPart(m) || m==Material::hopper; }
 
 constexpr bool falls(Material material) {
     return material == Material::sand || material == Material::wetSand || material == Material::gravel;

@@ -4,7 +4,7 @@
 
 namespace darkcraft {
 bool DropField::spawn(Stack stack, Vec3 position, bool discarded) {
-    if (!hasRoom() || !stack.count || !validStack(stack)) return false;
+    if (!hasRoom() || !stack.count || !validStack(stack) || stack.material()==Material::fire) return false;
     drops_.push_back({stack, position, 0, {}, !discarded});
     return true;
 }
@@ -46,6 +46,21 @@ void DropField::tick(const World& world, Vec3 feet, Inventory& inventory, double
         const int x = int(std::floor(p.x)), z = int(std::floor(p.z));
         if (world.outdoors() && !world.loaded(chunkAt(x, z))) continue;
         if (step > 0) {
+            const int y=int(std::floor(p.y+.015));
+            if(solid(world.get({x,y,z}))) {
+                const auto free=[&](Cell c) {
+                    return world.contains(c) && (!world.outdoors()||world.loaded(chunkAt(c.x,c.z))) &&
+                        !solid(world.get(c));
+                };
+                for(const auto d:{Cell{1,0,0},Cell{-1,0,0},Cell{0,0,1},Cell{0,0,-1},Cell{0,1,0}}) {
+                    const Cell candidate{x+d.x,y+d.y,z+d.z};
+                    if(!free(candidate)) continue;
+                    p={candidate.x+.5,candidate.y+.10,candidate.z+.5};
+                    drop.drift={d.x*.65,0,d.z*.65};
+                    drop.speed=.6;
+                    break;
+                }
+            }
             const auto moved = p + drop.drift * float(step);
             const Cell ahead{int(std::floor(moved.x)),int(std::floor(moved.y)),int(std::floor(moved.z))};
             if ((!world.outdoors() || world.loaded(chunkAt(ahead.x,ahead.z))) && !solid(world.get(ahead))) {

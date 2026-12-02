@@ -8,11 +8,20 @@
 #include <filesystem>
 
 namespace darkcraft {
+struct WorldEffects {
+    bool underwater=false;
+    float enemyDeath=0;
+    std::optional<Cell> crack;
+    int crackStage=0;
+    Material crackedMaterial=Material::air;
+};
+
 class SceneRenderer {
 public:
     ~SceneRenderer();
     void exportContent(const std::filesystem::path& folder) ;
     void setLighting(const World& world, int mode);
+    void loadEntityTextures(const std::filesystem::path& directory);
     void rebuild(const World& world);
     void update(const World& world, Vec3 eye, std::unordered_set<ChunkKey, ChunkHash> dirty);
     void draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
@@ -20,7 +29,7 @@ public:
               const DropField& drops, float seconds, bool menuOpen, int mouseX, int mouseY, const GraphicsOptions& graphics,
               PausePage pause, float daylight, bool testDay, const SidePanel& side, float swing, std::optional<Vec3> enemy, bool hitFlash, bool dead,
               const std::array<Animal,2>& livestock, float aim,
-              std::optional<std::pair<Vec3,Vec3>> arrow, bool sleeping) const;
+              std::optional<std::pair<Vec3,Vec3>> arrow, bool sleeping, const WorldEffects& effects={}) const;
 private:
     struct Mesh {
         unsigned terrain = 0, lit = 0, transparent = 0;
@@ -35,7 +44,8 @@ private:
     void compile(Mesh& mesh, const World& world, const std::vector<Face>& faces,
                  const std::vector<LightSource>& lights, int originX, int originZ) const;
     void drawMeshes(Vec3 eye, int referenceX, int referenceZ, int pass, int radius) const;
-    unsigned textures_[int(Material::count) + 1]{};
+    unsigned textures_[int(Material::count)]{};
+    std::array<unsigned,3> entityTextures_{};
 };
 
 bool saveFrame(const std::filesystem::path& path, int width, int height);

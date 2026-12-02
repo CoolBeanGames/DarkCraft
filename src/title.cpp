@@ -13,13 +13,14 @@ namespace darkcraft {
 namespace {
 struct Entry {
     WorldChoice choice;
-    std::wstring name;
+    std::wstring name,seedLabel;
 };
 struct Title {
     std::filesystem::path saves;
     HWND window{}, list{}, name{}, seed{}, primary{};
     HFONT heading{}, labels{};
-    HBRUSH background = CreateSolidBrush(RGB(22,21,18));
+    HBRUSH background = CreateSolidBrush(RGB(19,22,21));
+    HBRUSH field = CreateSolidBrush(RGB(31,37,34));
     std::vector<Entry> entries;
     std::optional<WorldChoice> result;
     bool done=false;
@@ -30,6 +31,7 @@ struct Title {
         DeleteObject(heading);
         DeleteObject(labels);
         DeleteObject(background);
+        DeleteObject(field);
     }
     void refresh() {
         entries.clear();
@@ -42,9 +44,13 @@ struct Title {
             std::uint32_t value;
             if(in>>value>>std::quoted(encoding) && !encoding.empty()) {
                 const auto utf8=std::u8string(encoding.begin(), encoding.end());
-                entries.push_back({{item.path(),value},std::filesystem::path(utf8).wstring()});
+                std::string seedText;
+                in>>std::quoted(seedText);
+                std::wstring label=seedText.empty()?std::to_wstring(value):
+                    std::filesystem::path(std::u8string(seedText.begin(),seedText.end())).wstring();
+                entries.push_back({{item.path(),value},std::filesystem::path(utf8).wstring(),std::move(label)});
             } else if(item.path().filename()==L"overworld-7241") {
-                entries.push_back({{item.path(),World::defaultSeed},L"Overworld"});
+                entries.push_back({{item.path(),World::defaultSeed},L"Overworld",L"7241"});
             }
         }
         std::ranges::sort(entries, {}, &Entry::name);
@@ -61,14 +67,14 @@ struct Title {
         const auto label=control(L"STATIC",next==home?L"DARKCRAFT":next==worlds?L"Select a world":L"New world",SS_CENTER,40,68,600,54);
         SendMessageW(label,WM_SETFONT,reinterpret_cast<WPARAM>(heading),TRUE);
         const auto button=[&](const wchar_t* text,int x,int y,int w,int id) {
-            return control(L"BUTTON",text,WS_TABSTOP|BS_PUSHBUTTON,x,y,w,40,id);
+            return control(L"BUTTON",text,WS_TABSTOP|BS_OWNERDRAW,x,y,w,40,id);
         };
         if(next==home) primary=button(L"Start",218,210,244,start);
         if(next==worlds) {
             refresh();
             list=control(L"LISTBOX",L"",WS_TABSTOP|WS_VSCROLL|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT,70,139,540,210,listId,WS_EX_CLIENTEDGE);
             for(const auto& entry:entries) {
-                const auto row=entry.name+L"   (seed "+std::to_wstring(entry.choice.seed)+L")";
+                const auto row=entry.name+L"   (seed "+entry.seedLabel+L")";
                 SendMessageW(list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(row.c_str()));
             }
             if(!entries.empty()) SendMessageW(list,LB_SETCURSEL,0,0);
@@ -82,9 +88,9 @@ struct Title {
             control(L"STATIC",L"World name",0,100,151,480,27);
             name=control(L"EDIT",L"",WS_TABSTOP|ES_AUTOHSCROLL,100,181,480,30,0,WS_EX_CLIENTEDGE);
             SendMessageW(name,EM_SETLIMITTEXT,80,0);
-            control(L"STATIC",L"Seed (unsigned integer, blank for random)",0,100,232,480,27);
+            control(L"STATIC",L"Seed (words or a number, blank for random)",0,100,232,480,27);
             seed=control(L"EDIT",L"",WS_TABSTOP|ES_AUTOHSCROLL,100,262,480,30,0,WS_EX_CLIENTEDGE);
-            SendMessageW(seed,EM_SETLIMITTEXT,10,0);
+            SendMessageW(seed,EM_SETLIMITTEXT,128,0);
             primary=button(L"Create world",100,337,230,generate);
             button(L"Back",350,337,230,back);
         }
@@ -102,20 +108,28 @@ struct Title {
         if(id==add) return show(create);
         if(id==back) return show(page==create?worlds:home);
         if(id==generate) {
-            wchar_t nameText[81]{}, seedText[12]{};
+            wchar_t nameText[81]{}, seedText[129]{};
             GetWindowTextW(name,nameText,81);
-            GetWindowTextW(seed,seedText,12);
+            GetWindowTextW(seed,seedText,129);
             std::wstring title=nameText;
             const auto first=title.find_first_not_of(L" \t");
             if(first==std::wstring::npos) throw std::runtime_error("Enter a world name.");
             title=title.substr(first,title.find_last_not_of(L" \t")-first+1);
-            std::uint64_t number=0;
+            std::uint32_t number=0;
             const std::wstring typedSeed=seedText;
+            std::uint64_t numeric=0;
+            bool literal=!typedSeed.empty();
             for(wchar_t c:typedSeed) {
-                if(c<L'0' || c>L'9') throw std::runtime_error("Enter a seed from 0 to 4294967295.");
-                number=number*10+(c-L'0');
+                if(c<L'0' || c>L'9') {literal=false;break;}
+                numeric=numeric*10+(c-L'0');
+                if(numeric>UINT32_MAX) {literal=false;break;}
             }
-            if(number>UINT32_MAX) throw std::runtime_error("Enter a seed from 0 to 4294967295.");
+            if(literal) number=std::uint32_t(numeric);
+            else if(!typedSeed.empty()) {
+                number=2166136261u;
+                for(auto byte:std::filesystem::path(typedSeed).u8string())
+                    number=(number^std::uint8_t(byte))*16777619u;
+            }
             if(typedSeed.empty()) {
                 LARGE_INTEGER time{};
                 QueryPerformanceCounter(&time);
@@ -128,7 +142,9 @@ struct Title {
             if(!std::filesystem::create_directory(directory)) throw std::runtime_error("Could not reserve a new world folder.");
             const auto utf8=std::filesystem::path(title).u8string();
             std::ofstream out(directory/"world.txt.tmp");
-            out<<number<<' '<<std::quoted(std::string(utf8.begin(),utf8.end()))<<'\n';
+            const auto seedWords=std::filesystem::path(typedSeed).u8string();
+            out<<number<<' '<<std::quoted(std::string(utf8.begin(),utf8.end()))<<' '
+               <<std::quoted(std::string(seedWords.begin(),seedWords.end()))<<'\n';
             out.close();
             if(!out) throw std::runtime_error("Could not save the world settings.");
             std::filesystem::rename(directory/"world.txt.tmp",directory/"world.txt");
@@ -164,13 +180,54 @@ LRESULT CALLBACK titleProc(HWND window,UINT msg,WPARAM w,LPARAM l) {
     case WM_CLOSE: state->done=true;return 0;
     case WM_ERASEBKGND: {
         RECT rect{}; GetClientRect(window,&rect);
-        FillRect(reinterpret_cast<HDC>(w),&rect,state->background);
+        const auto canvas=reinterpret_cast<HDC>(w);
+        FillRect(canvas,&rect,state->background);
+        RECT header{40,44,640,116};
+        const auto shadow=CreateSolidBrush(RGB(25,31,27));
+        FillRect(canvas,&header,shadow);
+        DeleteObject(shadow);
+        RECT rule{40,119,640,120};
+        const auto brass=CreateSolidBrush(RGB(118,98,63));
+        FillRect(canvas,&rule,brass);
+        RECT lower{40,425,640,426};
+        FillRect(canvas,&lower,brass);
+        DeleteObject(brass);
         return 1;
     }
     case WM_CTLCOLORSTATIC:
         SetTextColor(reinterpret_cast<HDC>(w),RGB(225,213,187));
         SetBkMode(reinterpret_cast<HDC>(w),TRANSPARENT);
         return reinterpret_cast<LRESULT>(state->background);
+    case WM_CTLCOLORLISTBOX:
+    case WM_CTLCOLOREDIT: {
+        const auto dc=reinterpret_cast<HDC>(w);
+        SetTextColor(dc,RGB(232,224,201));
+        SetBkColor(dc,RGB(31,37,34));
+        return reinterpret_cast<LRESULT>(state->field);
+    }
+    case WM_DRAWITEM: {
+        const auto button=reinterpret_cast<DRAWITEMSTRUCT*>(l);
+        auto area=button->rcItem;
+        const bool focus=(button->itemState&ODS_FOCUS)!=0;
+        const bool pressed=(button->itemState&ODS_SELECTED)!=0;
+        const bool disabled=(button->itemState&ODS_DISABLED)!=0;
+        const auto border=CreateSolidBrush(focus?RGB(193,159,99):RGB(87,84,65));
+        const auto fill=CreateSolidBrush(disabled?RGB(32,34,30):pressed?RGB(84,70,43):
+                                         focus?RGB(58,54,40):RGB(36,42,37));
+        FrameRect(button->hDC,&area,border);
+        InflateRect(&area,-1,-1);
+        FillRect(button->hDC,&area,fill);
+        DeleteObject(border);
+        DeleteObject(fill);
+        wchar_t caption[64]{};
+        GetWindowTextW(button->hwndItem,caption,64);
+        const auto old=SelectObject(button->hDC,state->labels);
+        SetBkMode(button->hDC,TRANSPARENT);
+        SetTextColor(button->hDC,disabled?RGB(105,106,95):RGB(235,219,183));
+        DrawTextW(button->hDC,caption,-1,&area,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+        SelectObject(button->hDC,old);
+        return TRUE;
+    }
     case WM_COMMAND:
         try {
             const auto id=LOWORD(w);

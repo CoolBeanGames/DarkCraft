@@ -2,6 +2,7 @@
 
 #include "world.hpp"
 
+#include <windows.h>
 #include <filesystem>
 #include <string>
 
@@ -13,5 +14,5 @@ struct BugContext {
     std::string worldId;
     std::uint32_t seed;
 };
-std::string captureBug(const BugContext& context, const std::filesystem::path& root);
+std::string captureBug(const BugContext& context, const std::filesystem::path& root, HWND owner=nullptr);
 }

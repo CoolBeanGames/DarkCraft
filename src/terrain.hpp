@@ -46,5 +46,6 @@ struct TerrainColumn {
 };
 Biome biomeAt(std::uint32_t seed, int x, int z);
 int surfaceAt(std::uint32_t seed, int x, int z);
+ChunkKey spawnSite(std::uint32_t seed);
 TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key);
 }

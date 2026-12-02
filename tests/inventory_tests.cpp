@@ -77,13 +77,15 @@ int main() {
     const Vec3 away{22.5, 1, 10.5};
     const Cell support{24, 2, 7}, sand{24, 3, 7}, gravel{24, 4, 7};
     world.set(support, Material::stone);
+    for(int y=1;y<=3;++y) for(const auto d:{Cell{1,0,0},Cell{-1,0,0},Cell{0,0,1},Cell{0,0,-1}})
+        world.set({sand.x+d.x,y,sand.z+d.z},Material::stone);
     world.set(sand, Material::sand);
     world.set(gravel, Material::gravel);
     world.setStress(gravel, 3);
-    world.simulateBlocks(.1, away);
+    world.simulateBlocks(.15, away);
     if (world.get(sand) != Material::sand || world.get(gravel) != Material::gravel) return 21;
     world.set(support, Material::air);
-    for (int i = 0; i < 8; ++i) world.simulateBlocks(.1, away);
+    for (int i = 0; i < 8; ++i) world.simulateBlocks(.15, away);
     if (world.get({24, 1, 7}) != Material::sand || world.get({24, 2, 7}) != Material::gravel ||
         world.get(gravel) != Material::air || world.state({24, 2, 7}).stress != 3) return 22;
 
@@ -93,7 +95,7 @@ int main() {
     world.set({20, 4, 7}, Material::stone);
     world.set(covered, Material::soil);
     world.set(grass, Material::grass);
-    world.simulateBlocks(.1, away);
+    world.simulateBlocks(.15, away);
     if (world.get(up) != Material::soil) return 23;
     world.simulateBlocks(2.5, away);
     if (world.get(up) != Material::grass || world.get(farUp) != Material::soil ||

@@ -107,8 +107,14 @@ void StationInventory::quickMove(int index) {
             Stack spent;
             if (takeRecipe(menu.grid(),menu.side(),spent)) player = std::move(candidate);
         } else {
-            auto& source = extraSlot(extra);
-            player.quickCollect(source,true,true);
+            auto& source=extraSlot(extra);
+            auto remainder=source;
+            auto candidate=player;
+            candidate.quickCollect(remainder,true,true);
+            if(!remainder.count) {
+                source={};
+                player=std::move(candidate);
+            }
         }
         return;
     }
@@ -116,23 +122,31 @@ void StationInventory::quickMove(int index) {
     auto source = player.at(index);
     if (!source.count) return;
     if (menu.kind == Material::chest || menu.kind == Material::hopper) {
+        std::array<Stack,2*chestSize> destination{};
+        for(int j=0;j<menu.count();++j) destination[j]=extraSlot(j);
         for (bool merge : {true,false})
-            for (int j=0;j<menu.count() && source.count;++j) {
-                auto& target = extraSlot(j);
-                if (bool(target.count)==merge) transfer(source,target,stackLimit(source.item));
-            }
+            for (int j=0;j<menu.count() && source.count;++j)
+                if (bool(destination[j].count)==merge)
+                    transfer(source,destination[j],stackLimit(source.item));
+        if(source.count) return;
+        for(int j=0;j<menu.count();++j) extraSlot(j)=destination[j];
     } else if (menu.kind == Material::furnace) {
         const int target = fuelUses(source.item) ? 1 : 0;
-        if (target != 0 || smelt(source.item).count) {
-            auto& slot = extraSlot(target);
-            transfer(source,slot,stackLimit(source.item));
-        }
-    } else if (index < Inventory::equipmentStart) {
-        player.quickCollect(source,index >= Hotbar::slots,index < Hotbar::slots);
+        if (target == 0 && !smelt(source.item).count) return;
+        auto& slot=extraSlot(target);
+        auto candidate=slot;
+        transfer(source,candidate,stackLimit(source.item));
+        if(source.count) return;
+        slot=candidate;
     } else {
-        player.quickCollect(source,true,true);
+        auto candidate=player;
+        if(index<Inventory::equipmentStart)
+            candidate.quickCollect(source,index >= Hotbar::slots,index < Hotbar::slots);
+        else candidate.quickCollect(source,true,true);
+        if(source.count) return;
+        player=std::move(candidate);
     }
-    player.restore(index,source);
+    player.restore(index,{});
 }
 
 void StationInventory::lift(int index, bool half) {

@@ -124,7 +124,25 @@ int surfaceAt(std::uint32_t seed, int x, int z) {
     const float normal = 4.f + rolling * 12.f + (detail * 11.f + grain * 4.f) * hills
         + ridge * ridge * (235.f + detail * 120.f);
     const float spawnBlend = std::clamp((float(std::max(std::abs(x), std::abs(z))) - 1.f) / 12.f, 0.f, 1.f);
-    return std::clamp(int(std::round(std::lerp(7.f, normal, spawnBlend))), 1, 108);
+    return std::clamp(int(std::round(seed==7241 ? std::lerp(7.f, normal, spawnBlend) : normal)), 1, 108);
+}
+
+ChunkKey spawnSite(std::uint32_t seed) {
+    ChunkKey result{0,0};
+    int best=-100000;
+    for(int z=-4;z<=4;++z) for(int x=-4;x<=4;++x) {
+        const int height=surfaceAt(seed,x,z);
+        int exits=0,clearance=0;
+        for(const auto d:{ChunkKey{1,0},ChunkKey{-1,0},ChunkKey{0,1},ChunkKey{0,-1}}) {
+            const auto near=surfaceAt(seed,x+d.x,z+d.z);
+            const auto far=surfaceAt(seed,x+2*d.x,z+2*d.z);
+            exits+=std::abs(height-near)<=1 && std::abs(near-far)<=1;
+            clearance+=std::clamp(height-far,-3,3);
+        }
+        const int score=14*exits+clearance-std::abs(x)-std::abs(z);
+        if(score>best) {result={x,z};best=score;}
+    }
+    return result;
 }
 
 TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key) {
@@ -165,11 +183,21 @@ TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key) {
             column.blocks[columnIndex(x,y+1,z)]=Material::wildGrass;
     }
 
-    for(const auto marker:{ChunkKey{-6,7},ChunkKey{-10,10}}) {
-        if (chunkAt(marker.x,marker.z)!=key) continue;
-        const int y=surfaceAt(seed,marker.x,marker.z);
-        column.blocks[columnIndex(marker.x-ox,y+1,marker.z-oz)]=
-            marker.x==-6 ? Material::waterSource : Material::lavaSource;
+    const auto spring=hash(seed+6203,key.x,0,key.z);
+    if(std::max(std::abs(ox),std::abs(oz))>=48) {
+        const int x=int(spring>>6)%chunkSize,z=int(spring>>11)%chunkSize;
+        const int wx=ox+x,wz=oz+z, surface=surfaceAt(seed,wx,wz);
+        if(spring%53==0)
+            column.blocks[columnIndex(x,surface+1,z)]=Material::waterSource;
+        if(spring%97==1) {
+            const int candidate=-40+int((spring>>17)%28);
+            for(int y=candidate;y>=candidate-5;--y)
+                if(column.blocks[columnIndex(x,y,z)]==Material::air &&
+                   solid(column.blocks[columnIndex(x,y-1,z)])) {
+                    column.blocks[columnIndex(x,y,z)]=Material::lavaSource;
+                    break;
+                }
+        }
     }
 
     // Consider roots beyond the column so a canopy is independent of load order.
@@ -182,10 +210,10 @@ TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key) {
     for (int rz = oz - 3; rz < oz + chunkSize + 3; ++rz) {
         for (int rx = ox - 3; rx < ox + chunkSize + 3; ++rx) {
             const int distance = std::max(std::abs(rx), std::abs(rz));
-            if (distance < 5) continue;
+            if (distance < 7 && !(seed==7241 && rx==-3 && rz==6)) continue;
             const auto biome = biomeAt(seed, rx, rz);
             const auto h = hash(seed + 167, rx, 0, rz);
-            const bool landmark = rx == -3 && rz == 6;
+            const bool landmark = seed==7241 && rx == -3 && rz == 6;
             if (!landmark && (biome == Biome::desert || h % (biome == Biome::forest ? 34 : 250) != 0)) continue;
             const int base = surfaceAt(seed, rx, rz);
             if (cave(seed, rx, base, rz, base)) continue;
