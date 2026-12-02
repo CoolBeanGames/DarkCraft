@@ -78,3 +78,9 @@ Mining spawns a loose block. Blocks and tools appear as miniature spinning 3D pi
 ## 17. Rough terrain and coal
 
 New chunks combine broad ridges with short-scale terrain noise and variable underground material patches. Grass caps surface dirt; exposed dirt can receive grass over time from a horizontally adjacent exposed grass block within one level of height. Unsupported sand and gravel fall. Mining Stone yields Cobblestone, and mining grass yields Dirt. Generate 4–16 coal ore blocks in each fresh chunk. Mining coal ore yields stackable Coal, a non-placeable item reserved for torch crafting. Existing saved chunks remain intact.
+
+## 18. Longer reach and right-drag placement
+
+Mining reaches 9 blocks. Torch light reaches 9 blocks and cyan growth light reaches 8. Lit faces can be seen farther into the darkness within the loaded world, fading out by 42 blocks. Unlit terrain still fades to black at 14. Room walls and terrain occlude distant illumination.
+
+Hold right-click while carrying a stack and drag across the inventory to place one item per compatible slot visited. Revisiting a slot during the same gesture leaves its count alone. A right-click with an empty cursor splits a stack.

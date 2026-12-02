@@ -151,7 +151,7 @@ std::optional<ChunkKey> Overworld::tick(ChunkKey center) {
         const auto key = ready->first;
         active_.emplace(key, std::move(ready->second));
         activated = key;
-        invalidate(key);
+        invalidate(key, hasNearbyLights(key) ? lightChunkReach : 1);
     }
     for (auto it = active_.begin(); it != active_.end();) {
         const auto key = it->first;
@@ -161,8 +161,9 @@ std::optional<ChunkKey> Overworld::tick(ChunkKey center) {
         }
         if (dirty_.contains(key)) write(key, it->second);
         dirty_.erase(key);
+        const bool lit = hasNearbyLights(key);
         it = active_.erase(it);
-        invalidate(key);
+        invalidate(key, lit ? lightChunkReach : 1);
     }
 
     std::optional<ChunkKey> next;
@@ -184,19 +185,27 @@ std::optional<ChunkKey> Overworld::tick(ChunkKey center) {
     return activated;
 }
 
-void Overworld::invalidate(ChunkKey key) {
-    // Face and light dependencies across column borders.
-    for (int dz = -1; dz <= 1; ++dz)
-        for (int dx = -1; dx <= 1; ++dx)
+void Overworld::invalidate(ChunkKey key, int radius) {
+    for (int dz = -radius; dz <= radius; ++dz)
+        for (int dx = -radius; dx <= radius; ++dx)
             meshChanges_.insert({key.x + dx, key.z + dz});
+}
+
+bool Overworld::hasNearbyLights(ChunkKey key) const {
+    for (int dz = -lightChunkReach; dz <= lightChunkReach; ++dz)
+        for (int dx = -lightChunkReach; dx <= lightChunkReach; ++dx) {
+            const auto* nearby = column({key.x + dx, key.z + dz});
+            if (nearby && !nearby->lights.empty()) return true;
+        }
+    return false;
 }
 
 void Overworld::markDirty(ChunkKey key) { dirty_.insert(key); }
 
 void Overworld::markBlockEdit(ChunkKey key, int localX, int localZ, bool affectsLight) {
     markDirty(key);
-    if (affectsLight) {
-        invalidate(key);
+    if (affectsLight || hasNearbyLights(key)) {
+        invalidate(key, lightChunkReach);
         return;
     }
     meshChanges_.insert(key);

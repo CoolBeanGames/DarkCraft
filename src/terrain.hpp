@@ -10,6 +10,12 @@
 namespace darkcraft {
 inline constexpr int chunkSize = 8, seaLevel = 0;
 inline constexpr int minY = seaLevel - 64, maxY = seaLevel + 128;
+inline constexpr int lightChunkReach = [] {
+    int reach = 1;
+    for (const auto& material : catalog)
+        while (reach * chunkSize < material.lightRange) ++reach;
+    return reach;
+}();
 inline constexpr int columnCells = chunkSize * chunkSize * (maxY - minY);
 
 struct ChunkKey {

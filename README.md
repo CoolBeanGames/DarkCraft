@@ -27,3 +27,5 @@ Run `DarkCraft.exe --benchmark dev/reports/benchmark/screenshots` for an isolate
 See [architecture](docs/BLUEPRINT.md), [handoff](docs/HANDOFF.md) and [design](docs/DESIGN.md).
 
 Newly explored terrain has rougher slopes, variable dirt and rock layers, and coal veins. Sand and gravel fall when unsupported. Mining Stone gives Cobblestone, and mining coal ore gives non-placeable Coal. Previously saved chunks keep their existing terrain and edits.
+
+While carrying a stack, hold right-click and sweep across compatible inventory slots to place one item in each slot. Mining reaches 9 blocks. Lit terrain can be seen farther away when its chunk is loaded.

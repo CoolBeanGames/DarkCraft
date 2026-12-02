@@ -15,13 +15,17 @@ public:
               const char* overlay, const char* status, bool detailed, bool flashlight, const Inventory& inventory, float health,
               const DropField& drops, float seconds, bool menuOpen, int mouseX, int mouseY) const;
 private:
-    unsigned mesh_ = 0;
-    std::unordered_map<ChunkKey, unsigned, ChunkHash> meshes_;
+    struct Mesh {
+        unsigned terrain = 0, lit = 0;
+    };
+    Mesh mesh_;
+    std::unordered_map<ChunkKey, Mesh, ChunkHash> meshes_;
     std::unordered_set<ChunkKey, ChunkHash> pending_;
     void initTextures();
-    void compile(unsigned mesh, const std::vector<Face>& faces,
+    static void release(Mesh mesh);
+    void compile(Mesh& mesh, const World& world, const std::vector<Face>& faces,
                  const std::vector<LightSource>& lights, int originX, int originZ) const;
-    void drawMeshes(Vec3 eye, int referenceX, int referenceZ) const;
+    void drawMeshes(Vec3 eye, int referenceX, int referenceZ, bool lit) const;
     unsigned textures_[int(Material::count) + 1]{};
 };
 

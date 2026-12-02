@@ -25,6 +25,7 @@ namespace {
 using namespace darkcraft;
 using Clock = std::chrono::steady_clock;
 constexpr float radians = std::numbers::pi_v<float> / 180.f;
+constexpr float miningReach = 9.f, placementReach = 6.f;
 constexpr float step = 1.f / 120.f;
 
 struct Player {
@@ -123,9 +124,24 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         else captureMouse(window);
         return 0;
     case WM_RBUTTONDOWN:
-        if (input.inventoryOpen) queueMenuClick(MenuButton::rightDown, lparam);
-        else input.place = input.captured;
+        if (input.inventoryOpen) {
+            SetCapture(window);
+            queueMenuClick(MenuButton::rightDown, lparam);
+        } else input.place = input.captured;
         return 0;
+    case WM_MOUSEMOVE:
+        if (input.inventoryOpen && (wparam & MK_RBUTTON))
+            queueMenuClick(MenuButton::rightMove, lparam);
+        break;
+    case WM_RBUTTONUP:
+        if (input.inventoryOpen) {
+            queueMenuClick(MenuButton::rightUp, lparam);
+            if (GetCapture() == window) ReleaseCapture();
+        }
+        return 0;
+    case WM_CAPTURECHANGED:
+        if (input.inventoryOpen) queueMenuClick(MenuButton::cancel, 0);
+        break;
     case WM_LBUTTONUP:
         if (input.inventoryOpen) {
             queueMenuClick(MenuButton::leftUp, lparam);
@@ -226,7 +242,7 @@ double memoryMiB() {
 }
 
 void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::string& notice) {
-    const auto hit = world.trace(player.eye(), player.direction(), 6.f);
+    const auto hit = world.trace(player.eye(), player.direction(), dig ? miningReach : placementReach);
     if (!hit) return;
     const auto held = player.inventory.hotbar.selectedStack();
     if (dig) {
@@ -444,6 +460,19 @@ void verifyPlayControls(HWND window, World& world, SceneRenderer& renderer) {
     edit(world, renderer, sample, false, notice);
     if (world.get(target) != Material::air || sample.inventory.hotbar.selectedStack() != Stack{Item::coal, 1})
         throw std::runtime_error("Coal could be placed as a block.");
+    const Cell farTarget{0, 51, 9};
+    const auto farOriginal = world.get(farTarget);
+    sample.feet = {.5, 50, .5};
+    world.set(farTarget, Material::limestone);
+    sample.inventory.hotbar.select(0);
+    edit(world, renderer, sample, false, notice);
+    if (world.get({0, 51, 8}) != Material::air)
+        throw std::runtime_error("Extended mining reach also extended placement.");
+    edit(world, renderer, sample, true, notice);
+    edit(world, renderer, sample, true, notice);
+    if (world.get(farTarget) != Material::air || sample.drops.entries().size() != 1)
+        throw std::runtime_error("Mining failed at 8.5 blocks.");
+    world.set(farTarget, farOriginal);
     world.set(target, originalTarget);
     world.set(support, originalSupport);
 }
@@ -475,6 +504,7 @@ void verifyInventoryWindow(HWND window) {
     click(WM_LBUTTONDOWN, 0);
     click(WM_LBUTTONUP, Hotbar::slots);
     click(WM_RBUTTONDOWN, Hotbar::slots);
+    click(WM_RBUTTONUP, Hotbar::slots);
     click(WM_LBUTTONDOWN, 1);
     click(WM_LBUTTONUP, 1);
     SendMessageW(window, WM_LBUTTONDOWN, 0, MAKELPARAM(10, 10));
@@ -485,6 +515,20 @@ void verifyInventoryWindow(HWND window) {
         sample.inventory.carried.count || sample.drops.entries().size() != 1 ||
         sample.drops.entries().front().stack != Stack{Material::slate, 4})
         throw std::runtime_error("Inventory drag, split, placement or discard failed.");
+    const int first = Hotbar::slots + Inventory::columns;
+    sample.inventory.restore(first, {Material::slate, 5});
+    sample.inventory.restore(first + 4, {Material::slate, 1});
+    click(WM_LBUTTONDOWN, first);
+    click(WM_LBUTTONUP, first);
+    click(WM_RBUTTONDOWN, first);
+    const auto edge = layout.slots[first + 4];
+    SendMessageW(window, WM_MOUSEMOVE, MK_RBUTTON, MAKELPARAM(edge.x + 4, edge.y + 4));
+    click(WM_RBUTTONUP, first + 4);
+    applyMenuInput(menu, layout, sample, notice);
+    for (int i = 0; i < 5; ++i)
+        if (sample.inventory.at(first + i) != Stack{Material::slate, unsigned(i == 4 ? 2 : 1)})
+            throw std::runtime_error("Right-drag did not distribute exactly one per crossed slot.");
+    if (sample.inventory.carried.count) throw std::runtime_error("Right-drag left a stack on the cursor.");
     SendMessageW(window, WM_KEYDOWN, VK_TAB, 0);
     applyMenuInput(menu, layout, sample, notice);
     if (input.inventoryOpen) throw std::runtime_error("Tab did not close inventory.");
@@ -514,6 +558,31 @@ void lightTerrainBenchmark(World& world) {
             break;
         }
     }
+}
+
+void benchmarkDistantLight(World& world) {
+    for (int x = -3; x <= 3; ++x) {
+        for (int z = 17; z <= 21; ++z) world.set({x, 50, z}, Material::stone);
+        for (int y = 51; y <= 54; ++y) world.set({x, y, 21}, Material::stone);
+    }
+    world.set({0, 51, 18}, Material::ember);
+}
+void benchmarkLightOccluder(World& world) {
+    for (int x = -4; x <= 4; ++x)
+        for (int y = 49; y <= 55; ++y)
+            world.set({x, y, 1}, Material::stone);
+}
+bool verifyDistantPixel(int width, int height, bool visible) {
+    glReadBuffer(GL_BACK);
+    auto sample = [width, height](int x, int y) {
+        std::array<unsigned char, 4> pixel{};
+        glReadPixels(width / 2 + x, height / 2 + y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+        return pixel;
+    };
+    auto black = [](auto pixel) { return pixel[0] <= 5 && pixel[1] <= 5 && pixel[2] <= 5; };
+    const auto lamp = sample(6, 4), litWall = sample(25, 9);
+    if (visible) return lamp[0] > 30 && litWall[0] > 8 && black(sample(140, 19));
+    return black(lamp) && black(litWall);
 }
 
 bool canClearBlock() {
@@ -654,6 +723,13 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
                 saveElapsed = 0;
             }
         }
+        if (benchmark && !interior && frame == 965) benchmarkDistantLight(world);
+        if (benchmark && !interior && frame == 1010) benchmarkLightOccluder(world);
+        const bool distantCapture = benchmark && !interior && (frame == 995 || frame == 1040);
+        if (distantCapture) {
+            player.feet = {.5, 50, -15.5};
+            player.yaw = player.pitch = 0;
+        }
         renderer.update(world, player.eye(), world.takeMeshChanges());
 
         const bool flashlightComparison = benchmark && (frame == 820 || frame == 821);
@@ -683,12 +759,24 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
             player.inventory.restore(Hotbar::slots, {Material::limestone, 27});
             player.inventory.restore(Hotbar::slots + 1, {Material::grass, 18});
             player.inventory.restore(Hotbar::slots + 2, {Material::leaves, 5});
-            const auto box = layout.slots[1];
-            SendMessageW(window.handle, WM_RBUTTONDOWN, 0, MAKELPARAM(box.x + 4, box.y + 4));
+            const int first = Hotbar::slots + Inventory::columns;
+            player.inventory.restore(first, {Material::slate, 5});
+            player.inventory.restore(first + 4, {Material::slate, 1});
+            const auto start = layout.slots[first], end = layout.slots[first + 4];
+            const auto from = MAKELPARAM(start.x + 4, start.y + 4);
+            const auto to = MAKELPARAM(end.x + 4, end.y + 4);
+            SendMessageW(window.handle, WM_LBUTTONDOWN, 0, from);
+            SendMessageW(window.handle, WM_LBUTTONUP, 0, from);
+            SendMessageW(window.handle, WM_RBUTTONDOWN, 0, from);
+            SendMessageW(window.handle, WM_MOUSEMOVE, MK_RBUTTON, to);
+            SendMessageW(window.handle, WM_RBUTTONUP, 0, to);
         }
         applyMenuInput(menu, layout, player, notice);
         POINT cursor{};
-        if (inventoryCapture) cursor = {layout.slots[1].x + 30, layout.slots[1].y + 18};
+        if (inventoryCapture) {
+            const auto end = layout.slots[Hotbar::slots + Inventory::columns + 4];
+            cursor = {end.x + 30, end.y + 18};
+        }
         else if (input.inventoryOpen) {
             GetCursorPos(&cursor);
             ScreenToClient(window.handle, &cursor);
@@ -705,6 +793,14 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
                       title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight, player.inventory, player.health,
                       player.drops, std::fmod(std::chrono::duration<float>(now - started).count(), 72.f), input.inventoryOpen, cursor.x, cursor.y);
 
+        if (distantCapture) {
+            const bool visible = frame == 995;
+            if (!verifyDistantPixel(width, height, visible))
+                throw std::runtime_error(visible ? "Distant torch was not visible at 34 blocks."
+                                                 : "Distant torch was visible through a solid wall.");
+            captureFailed |= !saveFrame(output / (visible ? "distant-light.png" : "distant-light-occluded.png"),
+                                        width, height);
+        }
         if (reliefCapture) captureFailed |= !saveFrame(output / "terrain-relief.png", width, height);
         if (dropsCapture) captureFailed |= !saveFrame(output / "pickups.png", width, height);
         if (inventoryCapture) {

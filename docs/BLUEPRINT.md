@@ -18,10 +18,16 @@ The Windows save root is `%LOCALAPPDATA%/DarkCraft/saves/overworld-7241`. A per-
 
 ## Lighting
 
-Indoor and outdoor rendering share the same ambient baseline, local-light falloff, camera spotlight, and full blackout after 14 blocks of view depth. There is no outdoor sky fill. Lamp lighting is radial vertex shading in this slice. Cached propagation and the selected distant-light experiment remain open.
+Indoor and outdoor rendering share the same ambient baseline, local-light falloff, camera spotlight, and full blackout after 14 blocks of view depth. There is no outdoor sky fill. Lamp lighting uses occlusion-checked radial vertex shading. Cached voxel light propagation remains open.
 
 ## Geological materials and block updates
 
 Terrain layers combine broad hills and ridges with shorter relief, variable surface layers and world-space gravel, dirt and limestone patches. Fresh 8 × 8 columns generate 4–16 coal ore blocks in local veins. Chunk files still take precedence over generation so existing player edits survive. Material IDs were appended. Inventory maps Stone to Cobblestone, grass to Dirt, and coal ore to non-placeable Coal at the pickup boundary.
 
 src/block_sim.cpp owns de-duplicated, budgeted gravity and grass queues. Loaded columns and edits enqueue relevant cells. Sand and gravel fall one voxel per update when the cell below is empty, carrying health and stress. Grass spreads over exposed dirt in a horizontally adjacent column within one block of height. Chunk transitions discard inactive simulation entries, and edits use the normal chunk mesh and save paths.
+
+## Distant illumination and slot painting
+
+Each loaded terrain mesh has an ambient/depth list and an optional sparse list of illuminated faces. The ambient pass blacks out at 14 blocks, while the sparse pass fades from 20 to 42 within resident terrain. Lighting uses a face-to-source obstruction check and terrain depth prevents distant lamps from showing through intervening walls. Torch falloff is 9 blocks, cyan growth is 8, and the flashlight fades out at 16. Light lookup and mesh invalidation derive their chunk radius from the catalog. The resident window and its generation budget are shared with regular terrain.
+
+The mining ray reaches 9 blocks and the placement ray reaches 6. Inventory right-drag visits each slot once per gesture and intersects the pointer path to fill even slots crossed between mouse events. Right-click with no cursor stack still splits a stack in half.

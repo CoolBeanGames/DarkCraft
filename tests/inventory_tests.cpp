@@ -102,5 +102,21 @@ int main() {
     world.simulateBlocks(2.5, away);
     if (world.get(covered) != Material::grass) return 25;
 
+    Inventory painting;
+    painting.carried = {Material::stone, 6};
+    painting.restore(pack + 1, {Material::gravel, 1});
+    const auto firstSlot = layout.slots[pack], lastSlot = layout.slots[pack + 4];
+    auto gesture = [&](MenuButton button, UiRect slot) {
+        return menu.action(button, slot.x + 2, slot.y + 2, layout, painting, drops, feet);
+    };
+    gesture(MenuButton::rightDown, firstSlot);
+    gesture(MenuButton::rightMove, lastSlot);
+    gesture(MenuButton::rightMove, firstSlot);
+    gesture(MenuButton::rightUp, lastSlot);
+    if (painting.carried.count != 2 || painting.at(pack).count != 1 ||
+        painting.at(pack + 1) != Stack{Material::gravel, 1} ||
+        painting.at(pack + 2).count != 1 || painting.at(pack + 3).count != 1 ||
+        painting.at(pack + 4).count != 1) return 26;
+
     std::cout << "Inventory, equipment validation, drops and block-state checks passed.\n";
 }

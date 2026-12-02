@@ -46,6 +46,7 @@ private:
     TerrainColumn loadOrGenerate(ChunkKey key) const;
     void write(ChunkKey key, const TerrainColumn& column) const;
     std::filesystem::path pathFor(ChunkKey key) const;
-    void invalidate(ChunkKey key);
+    void invalidate(ChunkKey key, int radius = 1);
+    bool hasNearbyLights(ChunkKey key) const;
 };
 }

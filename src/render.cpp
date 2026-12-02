@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <cstdio>
+#include <utility>
 
 namespace darkcraft {
 namespace {
@@ -189,7 +190,7 @@ void drawInventory(unsigned font, int width, int height, const Inventory& invent
         print(font, panel.x + 24, panel.y + panel.height - 16, text);
     } else if (panel.width >= 570) {
         const char* hint = panel.width >= 670
-            ? "Drag stack   Right-click split   Click to place one   Drop outside"
+            ? "Drag stack   Right-click split   Right-drag places one   Drop outside"
             : "Drag stack   Right-click split   Click to place one";
         print(font, panel.x + 24, panel.y + panel.height - 16, hint);
     }
@@ -250,9 +251,14 @@ void drawDrops(const DropField& drops, Vec3 eye, int referenceX, int referenceZ,
 }
 
 SceneRenderer::~SceneRenderer() {
-    if (mesh_) glDeleteLists(mesh_, 1);
-    for (const auto& [key, mesh] : meshes_) glDeleteLists(mesh, 1);
+    release(mesh_);
+    for (const auto& [key, mesh] : meshes_) release(mesh);
     if (textures_[0]) glDeleteTextures(int(Material::count) + 1, textures_);
+}
+
+void SceneRenderer::release(Mesh mesh) {
+    if (mesh.terrain) glDeleteLists(mesh.terrain, 1);
+    if (mesh.lit) glDeleteLists(mesh.lit, 1);
 }
 
 void SceneRenderer::initTextures() {
@@ -265,8 +271,7 @@ void SceneRenderer::initTextures() {
 void SceneRenderer::rebuild(const World& world) {
     initTextures();
     if (world.outdoors()) return;
-    if (!mesh_) mesh_ = glGenLists(1);
-    compile(mesh_, world.exposedFaces(), world.lightsNear({}), 0, 0);
+    compile(mesh_, world, world.exposedFaces(), world.lightsNear({}), 0, 0);
 }
 
 void SceneRenderer::update(const World& world, Vec3 eye, std::unordered_set<ChunkKey, ChunkHash> dirty) {
@@ -277,7 +282,7 @@ void SceneRenderer::update(const World& world, Vec3 eye, std::unordered_set<Chun
             pending_.erase(key);
             const auto found = meshes_.find(key);
             if (found != meshes_.end()) {
-                glDeleteLists(found->second, 1);
+                release(found->second);
                 meshes_.erase(found);
             }
         }
@@ -294,69 +299,125 @@ void SceneRenderer::update(const World& world, Vec3 eye, std::unordered_set<Chun
         const auto key = *next;
         pending_.erase(next);
         auto& mesh = meshes_[key];
-        if (!mesh) mesh = glGenLists(1);
-        compile(mesh, world.exposedFaces(key), world.lightsNear(key), key.x * chunkSize, key.z * chunkSize);
+        compile(mesh, world, world.exposedFaces(key), world.lightsNear(key), key.x * chunkSize, key.z * chunkSize);
     }
 }
 
-void SceneRenderer::compile(unsigned mesh, const std::vector<Face>& faces,
+void SceneRenderer::compile(Mesh& mesh, const World& world, const std::vector<Face>& faces,
                             const std::vector<LightSource>& emitters, int originX, int originZ) const {
-    glNewList(mesh, GL_COMPILE);
-    glEnable(GL_TEXTURE_2D);
-    for (int material = 1; material <= int(Material::count); ++material) {
-        glBindTexture(GL_TEXTURE_2D, textures_[material]);
-        glBegin(GL_QUADS);
-        for (auto [cell, side, faceMaterial] : faces) {
-            int faceTexture = int(faceMaterial);
-            if (faceMaterial == Material::grass && side != 2)
-                faceTexture = side == 3 ? int(Material::soil) : grassSide;
-            if (faceTexture != material) continue;
-            constexpr float shade[]{.73f, .61f, 1.f, .46f, .67f, .85f};
-            constexpr float uv[4][2]{{0,0},{0,1},{1,1},{1,0}};
-            for (int i = 0; i < 4; ++i) {
-                const auto& corner = vertices[side][i];
-                const auto normal = neighbors[side];
-                glNormal3f(float(normal.x), float(normal.y), float(normal.z));
-                const Cell p{cell.x + corner[0], cell.y + corner[1], cell.z + corner[2]};
-                Color light{.015f, .017f, .021f};
-                for (const auto& source : emitters) {
-                    const float dx = float(p.x - source.cell.x) - .5f;
-                    const float dy = float(p.y - source.cell.y) - .5f;
-                    const float dz = float(p.z - source.cell.z) - .5f;
-                    const auto& def = block(source.material);
-                    const float falloff = def.emission *
+    struct LitFace {
+        Face face;
+        std::array<Color, 4> color;
+    };
+    std::array<std::vector<Face>, grassSide + 1> groups;
+    std::array<std::vector<LitFace>, grassSide + 1> highlights;
+    for (const Face face : faces) {
+        const auto [cell, side, material] = face;
+        const int texture = material == Material::grass && side != 2
+            ? (side == 3 ? int(Material::soil) : grassSide) : int(material);
+        groups[texture].push_back(face);
+        if (emitters.empty()) continue;
+        std::array<Color, 4> colors{};
+        bool lit = block(material).emission > 0;
+        if (lit) {
+            colors.fill({1.f, 1.f, 1.f});
+        } else {
+            const auto n = neighbors[side];
+            const Vec3 surface{cell.x + .5 + n.x * .501, cell.y + .5 + n.y * .501,
+                               cell.z + .5 + n.z * .501};
+            for (const auto& source : emitters) {
+                const Vec3 delta{source.cell.x + .5 - surface.x, source.cell.y + .5 - surface.y,
+                                 source.cell.z + .5 - surface.z};
+                const auto& def = block(source.material);
+                const double distance2 = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
+                if (distance2 > (def.lightRange + 1) * (def.lightRange + 1) ||
+                    delta.x * n.x + delta.y * n.y + delta.z * n.z <= 0) continue;
+                const auto distance = std::sqrt(distance2);
+                const auto occluder = world.trace(surface, delta * float(1 / distance), float(distance));
+                if (!occluder || occluder->block != source.cell) continue;
+                const auto tintColor = tint(source.material);
+                for (int i = 0; i < 4; ++i) {
+                    const auto& corner = vertices[side][i];
+                    const float dx = float(cell.x + corner[0] - source.cell.x) - .5f;
+                    const float dy = float(cell.y + corner[1] - source.cell.y) - .5f;
+                    const float dz = float(cell.z + corner[2] - source.cell.z) - .5f;
+                    const float strength = def.emission *
                         std::max(0.f, 1.f - std::sqrt(dx*dx + dy*dy + dz*dz) / def.lightRange);
-                    const auto color = tint(source.material);
-                    light.r += color.r * falloff;
-                    light.g += color.g * falloff;
-                    light.b += color.b * falloff;
+                    lit |= strength > 0;
+                    colors[i].r += tintColor.r * strength;
+                    colors[i].g += tintColor.g * strength;
+                    colors[i].b += tintColor.b * strength;
                 }
-                if (block(faceMaterial).emission > 0) light = {1.f, 1.f, 1.f};
-                glColor3f(light.r * shade[side], light.g * shade[side], light.b * shade[side]);
-                glTexCoord2fv(uv[i]);
-                glVertex3i(p.x - originX, p.y, p.z - originZ);
             }
         }
+        if (lit) highlights[texture].push_back({face, colors});
+    }
+
+    auto emit = [&](Face face, const std::array<Color, 4>& colors) {
+        constexpr float shade[]{.73f, .61f, 1.f, .46f, .67f, .85f};
+        constexpr float uv[4][2]{{0,0},{0,1},{1,1},{1,0}};
+        const auto [cell, side, material] = face;
+        const auto normal = neighbors[side];
+        glNormal3f(float(normal.x), float(normal.y), float(normal.z));
+        for (int i = 0; i < 4; ++i) {
+            const auto& v = vertices[side][i];
+            const auto color = colors[i];
+            glColor3f(color.r * shade[side], color.g * shade[side], color.b * shade[side]);
+            glTexCoord2fv(uv[i]);
+            glVertex3i(cell.x + v[0] - originX, cell.y + v[1], cell.z + v[2] - originZ);
+        }
+    };
+
+    if (!mesh.terrain) mesh.terrain = glGenLists(1);
+    glNewList(mesh.terrain, GL_COMPILE);
+    glEnable(GL_TEXTURE_2D);
+    std::array<Color, 4> ambient;
+    ambient.fill({.015f, .017f, .021f});
+    for (int key = 1; key <= grassSide; ++key) {
+        if (groups[key].empty()) continue;
+        glBindTexture(GL_TEXTURE_2D, textures_[key]);
+        glBegin(GL_QUADS);
+        for (const auto& face : groups[key]) emit(face, ambient);
+        glEnd();
+    }
+    glDisable(GL_TEXTURE_2D);
+    glEndList();
+
+    if (std::ranges::all_of(highlights, [](const auto& faces) { return faces.empty(); })) {
+        if (mesh.lit) glDeleteLists(std::exchange(mesh.lit, 0), 1);
+        return;
+    }
+    if (!mesh.lit) mesh.lit = glGenLists(1);
+    glNewList(mesh.lit, GL_COMPILE);
+    glEnable(GL_TEXTURE_2D);
+    for (int key = 1; key <= grassSide; ++key) {
+        if (highlights[key].empty()) continue;
+        glBindTexture(GL_TEXTURE_2D, textures_[key]);
+        glBegin(GL_QUADS);
+        for (const auto& face : highlights[key]) emit(face.face, face.color);
         glEnd();
     }
     glDisable(GL_TEXTURE_2D);
     glEndList();
 }
 
-void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ) const {
-    if (mesh_) {
-        glCallList(mesh_);
+void SceneRenderer::drawMeshes(Vec3 eye, int referenceX, int referenceZ, bool lit) const {
+    if (mesh_.terrain) {
+        const auto list = lit ? mesh_.lit : mesh_.terrain;
+        if (list) glCallList(list);
         return;
     }
     for (const auto& [key, mesh] : meshes_) {
+        const auto list = lit ? mesh.lit : mesh.terrain;
+        if (!list) continue;
         const int ox = key.x * chunkSize, oz = key.z * chunkSize;
         const double dx = eye.x - std::clamp(eye.x, double(ox), double(ox + chunkSize));
         const double dz = eye.z - std::clamp(eye.z, double(oz), double(oz + chunkSize));
-        // The widest supported fog view can see horizontally beyond camera depth.
-        if (dx * dx + dz * dz > 46 * 46) continue;
+        // Terrain still writes depth throughout the resident window to hide distant lights.
+        if (dx * dx + dz * dz > 64 * 64) continue;
         glPushMatrix();
         glTranslatef(float(ox - referenceX), 0, float(oz - referenceZ));
-        glCallList(mesh);
+        glCallList(list);
         glPopMatrix();
     }
 }
@@ -386,14 +447,14 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
         glMaterialfv(GL_FRONT, GL_DIFFUSE, beam);
         glLightf(GL_LIGHT0, GL_SPOT_CUTOFF, 31.f);
         glLightf(GL_LIGHT0, GL_SPOT_EXPONENT, 20.f);
-        glLightf(GL_LIGHT0, GL_QUADRATIC_ATTENUATION, .022f);
+        glLightf(GL_LIGHT0, GL_QUADRATIC_ATTENUATION, .019f);
     }
     glRotatef(-pitch, 1, 0, 0);
     glRotatef(-yaw, 0, 1, 0);
     glScalef(-1, 1, -1);
     const auto key = chunkAt(int(std::floor(eye.x)), int(std::floor(eye.z)));
-    const int referenceX = mesh_ ? 0 : key.x * chunkSize;
-    const int referenceZ = mesh_ ? 0 : key.z * chunkSize;
+    const int referenceX = mesh_.terrain ? 0 : key.x * chunkSize;
+    const int referenceZ = mesh_.terrain ? 0 : key.z * chunkSize;
     glTranslatef(float(referenceX - eye.x), float(-eye.y), float(referenceZ - eye.z));
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
@@ -401,21 +462,28 @@ void SceneRenderer::draw(Vec3 eye, float yaw, float pitch, int width, int height
     glFogi(GL_FOG_MODE, GL_LINEAR);
     glFogf(GL_FOG_START, 4.f);
     glFogf(GL_FOG_END, 14.f);
-    drawMeshes(eye, referenceX, referenceZ);
+    drawMeshes(eye, referenceX, referenceZ, false);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glDepthMask(GL_FALSE);
+    glDepthFunc(GL_EQUAL);
+    glFogf(GL_FOG_START, 20.f);
+    glFogf(GL_FOG_END, 42.f);
+    drawMeshes(eye, referenceX, referenceZ, true);
     if (flashlight) {
+        glFogf(GL_FOG_START, 4.f);
+        glFogf(GL_FOG_END, 16.f);
         glEnable(GL_LIGHTING);
         glEnable(GL_LIGHT0);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE);
-        glDepthMask(GL_FALSE);
-        glDepthFunc(GL_EQUAL);
-        drawMeshes(eye, referenceX, referenceZ);
-        glDepthFunc(GL_LESS);
-        glDepthMask(GL_TRUE);
-        glDisable(GL_BLEND);
+        drawMeshes(eye, referenceX, referenceZ, false);
         glDisable(GL_LIGHT0);
         glDisable(GL_LIGHTING);
     }
+    glDepthFunc(GL_LESS);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+    glFogf(GL_FOG_START, 4.f);
+    glFogf(GL_FOG_END, 14.f);
     drawDrops(drops, eye, referenceX, referenceZ, seconds, textures_);
     glDisable(GL_FOG);
     glDisable(GL_CULL_FACE);

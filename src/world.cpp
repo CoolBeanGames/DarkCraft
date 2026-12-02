@@ -264,8 +264,8 @@ std::vector<LightSource> World::lightsNear(ChunkKey key) const {
         for (const auto& [cell, material] : lights_) result.push_back({cell, material});
         return result;
     }
-    for (int dz = -1; dz <= 1; ++dz) {
-        for (int dx = -1; dx <= 1; ++dx) {
+    for (int dz = -lightChunkReach; dz <= lightChunkReach; ++dz) {
+        for (int dx = -lightChunkReach; dx <= lightChunkReach; ++dx) {
             const ChunkKey neighbor{key.x + dx, key.z + dz};
             const auto* column = overworld_->column(neighbor);
             if (!column) continue;
