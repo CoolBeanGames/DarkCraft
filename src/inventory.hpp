@@ -9,16 +9,18 @@
 
 namespace darkcraft {
 enum class Item : unsigned {
-    empty = 0, pick = 128, helmet, armor, legs, boots, gloves
+    empty = 0, pick = 128, helmet, armor, legs, boots, gloves, coal
 };
+static_assert(unsigned(Material::count) <= unsigned(Item::pick));
 constexpr Material materialOf(Item item) {
     return unsigned(item) < unsigned(Material::count) ? Material(item) : Material::air;
 }
 constexpr bool validItem(Item item) {
-    return materialOf(item) != Material::air || (item >= Item::pick && item <= Item::gloves);
+    return materialOf(item) != Material::air || (item >= Item::pick && item <= Item::coal);
 }
 constexpr std::string_view itemName(Item item) {
     switch (item) {
+    case Item::coal: return "Coal";
     case Item::pick: return "Stone pick";
     case Item::helmet: return "Helmet";
     case Item::armor: return "Armor";
@@ -26,6 +28,14 @@ constexpr std::string_view itemName(Item item) {
     case Item::boots: return "Boots";
     case Item::gloves: return "Gloves";
     default: return item == Item::empty ? "Empty" : block(materialOf(item)).name;
+    }
+}
+constexpr Item miningYield(Material material) {
+    switch (material) {
+    case Material::stone: return Item(Material::cobblestone);
+    case Material::grass: return Item(Material::soil);
+    case Material::coalOre: return Item::coal;
+    default: return Item(material);
     }
 }
 constexpr Tool itemTool(Item item) { return item == Item::pick ? Tool::pick : Tool::hand; }
@@ -40,7 +50,7 @@ struct Stack {
     constexpr bool operator==(const Stack&) const = default;
 };
 constexpr unsigned stackLimit(Item item) {
-    return materialOf(item) == Material::air ? 1u : std::numeric_limits<unsigned>::max();
+    return materialOf(item) == Material::air && item != Item::coal ? 1u : std::numeric_limits<unsigned>::max();
 }
 constexpr bool validStack(Stack stack) {
     return stack.count ? validItem(stack.item) && stack.count <= stackLimit(stack.item)

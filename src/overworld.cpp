@@ -131,14 +131,14 @@ void Overworld::run() {
     }
 }
 
-void Overworld::tick(ChunkKey center) {
+std::optional<ChunkKey> Overworld::tick(ChunkKey center) {
     std::optional<std::pair<ChunkKey, TerrainColumn>> ready;
     {
         const std::scoped_lock lock(mutex_);
         if (failure_) std::rethrow_exception(failure_);
         ready.swap(ready_);
     }
-    if (lastCenter_ == center && active_.size() == windowSize * windowSize && !ready) return;
+    if (lastCenter_ == center && active_.size() == windowSize * windowSize && !ready) return std::nullopt;
     if (lastCenter_) {
         if (center.x != lastCenter_->x) leadX_ = center.x > lastCenter_->x;
         if (center.z != lastCenter_->z) leadZ_ = center.z > lastCenter_->z;
@@ -146,9 +146,11 @@ void Overworld::tick(ChunkKey center) {
     lastCenter_ = center;
     constexpr int half = windowSize / 2;
     const ChunkKey first{center.x - half + int(leadX_), center.z - half + int(leadZ_)};
+    std::optional<ChunkKey> activated;
     if (ready && wanted(ready->first, first)) {
         const auto key = ready->first;
         active_.emplace(key, std::move(ready->second));
+        activated = key;
         invalidate(key);
     }
     for (auto it = active_.begin(); it != active_.end();) {
@@ -179,6 +181,7 @@ void Overworld::tick(ChunkKey center) {
         busy_ = true;
         wake_.notify_one();
     }
+    return activated;
 }
 
 void Overworld::invalidate(ChunkKey key) {

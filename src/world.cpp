@@ -33,7 +33,13 @@ std::size_t World::activeCount() const { return overworld_ ? overworld_->activeC
 void World::stream(Vec3 feet) {
     if (!overworld_) return;
     const auto c = cellAt(feet);
-    overworld_->tick(chunkAt(c.x, c.z));
+    const auto center = chunkAt(c.x, c.z);
+    if (const auto key = overworld_->tick(center)) scheduleColumn(*key);
+    if (lastSimulationCenter_ != center) {
+        gravity_.prune(*this);
+        grass_.prune(*this);
+        lastSimulationCenter_ = center;
+    }
 }
 void World::flushOne() { if (overworld_) overworld_->flushOne(); }
 void World::flush() { if (overworld_) overworld_->flush(); }
@@ -58,6 +64,7 @@ bool World::set(Cell c, Material material) {
             lights_.erase(c);
             if (block(material).emission > 0) lights_[c] = material;
             current = material;
+            scheduleEdit(c);
         }
         return true;
     }
@@ -75,6 +82,7 @@ bool World::set(Cell c, Material material) {
         current = material;
         overworld_->markBlockEdit(key, c.x - key.x * chunkSize, c.z - key.z * chunkSize,
                                  previousLight || newLight);
+        scheduleEdit(c);
     }
     return true;
 }

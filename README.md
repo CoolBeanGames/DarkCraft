@@ -25,3 +25,5 @@ Start-Process out/playable/Release/DarkCraft.exe
 Run `DarkCraft.exe --benchmark dev/reports/benchmark/screenshots` for an isolated 1080p overworld smoke test, screenshots and frame statistics. Use `--benchmark-interior` for the archive.
 
 See [architecture](docs/BLUEPRINT.md), [handoff](docs/HANDOFF.md) and [design](docs/DESIGN.md).
+
+Newly explored terrain has rougher slopes, variable dirt and rock layers, and coal veins. Sand and gravel fall when unsupported. Mining Stone gives Cobblestone, and mining coal ore gives non-placeable Coal. Previously saved chunks keep their existing terrain and edits.

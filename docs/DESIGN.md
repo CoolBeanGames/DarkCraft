@@ -74,3 +74,7 @@ Default play opens an on-demand seeded overworld. Generate 8 × 8-block columns 
 Tab opens equipment above three rows of ten storage slots and the shared hotbar. Use offhand, helmet, armor, legs, boots and gloves slots. Drag between slots to move a whole stack. Right-click with an empty cursor to pick up half, rounding odd counts up. While holding a stack, click a valid slot to place one item. Release a drag or click outside the panel to drop the carried stack at the player’s feet.
 
 Mining spawns a loose block. Blocks and tools appear as miniature spinning 3D pickups and enter storage or the hotbar on contact if there is space. Deliberately discarded stacks require the player to step away before they can be picked up again. Loose pickups and player inventory save together in the overworld.
+
+## 17. Rough terrain and coal
+
+New chunks combine broad ridges with short-scale terrain noise and variable underground material patches. Grass caps surface dirt; exposed dirt can receive grass over time from a horizontally adjacent exposed grass block within one level of height. Unsupported sand and gravel fall. Mining Stone yields Cobblestone, and mining grass yields Dirt. Generate 4–16 coal ore blocks in each fresh chunk. Mining coal ore yields stackable Coal, a non-placeable item reserved for torch crafting. Existing saved chunks remain intact.

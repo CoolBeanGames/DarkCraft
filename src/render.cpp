@@ -27,6 +27,7 @@ constexpr int vertices[6][4][3]{
     {{0,0,0},{0,1,0},{1,1,0},{1,0,0}}
 };
 
+constexpr int grassSide = int(Material::count);
 void createTexture(unsigned texture, int material) {
     constexpr int size = 32;
     std::array<unsigned char, size * size * 3> pixels{};
@@ -36,7 +37,9 @@ void createTexture(unsigned texture, int material) {
             noise = noise * 1664525u + 1013904223u;
             const float grain = float(noise >> 24) / 255.f;
             float tone = .68f + grain * .42f;
-            auto color = tint(Material(material));
+            auto color = tint(material == grassSide ? Material::soil : Material(material));
+            if (material == grassSide && y >= 25 + (x * 17 % 5))
+                color = tint(Material::grass);
             if (material <= int(Material::ironstone)) {
                 const bool joint = y % 16 == 0 || (x + (y >= 16 ? 8 : 0)) % 16 == 0;
                 tone *= joint ? .37f : 1.f + .13f * std::sin(float(x + y) * .43f);
@@ -50,6 +53,16 @@ void createTexture(unsigned texture, int material) {
                 tone *= .77f + .23f * std::cos(float(x) * 2.1f);
             } else if (material == int(Material::growth)) {
                 if (grain < .82f) tone *= .28f;
+            } else if (material == int(Material::stone) || material == int(Material::coalOre) ||
+                       material == int(Material::cobblestone) || material == int(Material::gravel)) {
+                const int size = material == int(Material::gravel) ? 5 : 11;
+                const int tile = (x + y / size * 4) / size + y / size * 11;
+                tone *= .79f + float(tile * 29 % 19) * .023f;
+                const bool seam = y % size == 0 || (x + y / size * 4) % size == 0;
+                if (seam && material != int(Material::stone)) tone *= .65f;
+                if (material == int(Material::coalOre) &&
+                    ((x / 4 * 19 + y / 4 * 53 + x / 8 * y / 8) % 13 < 4) && grain > .12f)
+                    tone *= .18f;
             } else if (material == int(Material::ember)) {
                 tone = 1.f - .45f * grain;
             }
@@ -88,6 +101,14 @@ void icon(Stack stack, UiRect r, const unsigned* textures) {
         glColor3f(1, 1, 1);
         rect(r);
         glDisable(GL_TEXTURE_2D);
+    } else if (stack.item == Item::coal) {
+        const int u = std::max(1, r.width / 6);
+        glColor3f(.26f, .25f, .23f);
+        rect({r.x + u, r.y + u, 4 * u, 4 * u});
+        glColor3f(.44f, .42f, .38f);
+        rect({r.x + 2 * u, r.y + u, 2 * u, 2 * u});
+        glColor3f(.13f, .12f, .11f);
+        rect({r.x + 2 * u, r.y + 4 * u, 2 * u, u});
     } else if (stack.item == Item::pick) {
         const int u = std::max(1, r.width / 7);
         glColor3f(.54f, .33f, .17f);
@@ -206,6 +227,10 @@ void drawDrops(const DropField& drops, Vec3 eye, int referenceX, int referenceZ,
         if (material != Material::air) {
             glBindTexture(GL_TEXTURE_2D, textures[int(material)]);
             dropBox(.26f, .26f, .26f, 0, 0, 0);
+        } else if (drop.stack.item == Item::coal) {
+            glBindTexture(GL_TEXTURE_2D, textures[int(Material::coalOre)]);
+            dropBox(.21f, .15f, .17f, 0, 0, 0);
+            dropBox(.10f, .10f, .11f, .04f, .06f, -.02f);
         } else if (drop.stack.item == Item::pick) {
             glRotatef(-24, 0, 0, 1);
             glBindTexture(GL_TEXTURE_2D, textures[int(Material::timber)]);
@@ -227,13 +252,13 @@ void drawDrops(const DropField& drops, Vec3 eye, int referenceX, int referenceZ,
 SceneRenderer::~SceneRenderer() {
     if (mesh_) glDeleteLists(mesh_, 1);
     for (const auto& [key, mesh] : meshes_) glDeleteLists(mesh, 1);
-    if (textures_[0]) glDeleteTextures(int(Material::count), textures_);
+    if (textures_[0]) glDeleteTextures(int(Material::count) + 1, textures_);
 }
 
 void SceneRenderer::initTextures() {
     if (textures_[0]) return;
-    glGenTextures(int(Material::count), textures_);
-    for (int material = 1; material < int(Material::count); ++material)
+    glGenTextures(int(Material::count) + 1, textures_);
+    for (int material = 1; material <= int(Material::count); ++material)
         createTexture(textures_[material], material);
 }
 
@@ -278,11 +303,14 @@ void SceneRenderer::compile(unsigned mesh, const std::vector<Face>& faces,
                             const std::vector<LightSource>& emitters, int originX, int originZ) const {
     glNewList(mesh, GL_COMPILE);
     glEnable(GL_TEXTURE_2D);
-    for (int material = 1; material < int(Material::count); ++material) {
+    for (int material = 1; material <= int(Material::count); ++material) {
         glBindTexture(GL_TEXTURE_2D, textures_[material]);
         glBegin(GL_QUADS);
         for (auto [cell, side, faceMaterial] : faces) {
-            if (int(faceMaterial) != material) continue;
+            int faceTexture = int(faceMaterial);
+            if (faceMaterial == Material::grass && side != 2)
+                faceTexture = side == 3 ? int(Material::soil) : grassSide;
+            if (faceTexture != material) continue;
             constexpr float shade[]{.73f, .61f, 1.f, .46f, .67f, .85f};
             constexpr float uv[4][2]{{0,0},{0,1},{1,1},{1,0}};
             for (int i = 0; i < 4; ++i) {

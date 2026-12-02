@@ -237,7 +237,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
         }
         if (world.damage(hit->block, miningDamage(target, itemTool(held.item), held.material()))) {
             const auto c = hit->block;
-            player.drops.spawn({target, 1}, {c.x + .5, c.y + .18, c.z + .5});
+            player.drops.spawn({miningYield(target), 1}, {c.x + .5, c.y + .18, c.z + .5});
             notice.clear();
             if (!world.outdoors()) renderer.rebuild(world);
         }
@@ -431,6 +431,19 @@ void verifyPlayControls(HWND window, World& world, SceneRenderer& renderer) {
     if (world.get(target) != Material::limestone || sample.inventory.hotbar.selectedStack().count != 0 ||
         sample.inventory.hotbar.selectedStack().material() != Material::air)
         throw std::runtime_error("Placement failed to consume and clear the last block.");
+    for (const auto material : {Material::stone, Material::coalOre}) {
+        world.set(target, material);
+        for (int hit = 0; hit < 3; ++hit) edit(world, renderer, sample, true, notice);
+    }
+    if (sample.drops.entries().size() != 2 ||
+        sample.drops.entries()[0].stack != Stack{Material::cobblestone, 1} ||
+        sample.drops.entries()[1].stack != Stack{Item::coal, 1})
+        throw std::runtime_error("Stone or coal ore produced the wrong pickup.");
+    sample.drops.tick(world, {.5, 8, 3.2}, sample.inventory, 0);
+    sample.inventory.hotbar.select(1);
+    edit(world, renderer, sample, false, notice);
+    if (world.get(target) != Material::air || sample.inventory.hotbar.selectedStack() != Stack{Item::coal, 1})
+        throw std::runtime_error("Coal could be placed as a block.");
     world.set(target, originalTarget);
     world.set(support, originalSupport);
 }
@@ -493,6 +506,16 @@ void benchmarkShelter(World& world) {
     world.set({8, 9, 2}, Material::ember);
 }
 
+void lightTerrainBenchmark(World& world) {
+    for (const auto [x, z] : {ChunkKey{13, 14}, ChunkKey{10, 17}, ChunkKey{18, 16}}) {
+        for (int y = maxY - 2; y >= minY; --y) {
+            if (world.get({x, y, z}) == Material::air) continue;
+            world.set({x, y + 1, z}, Material::ember);
+            break;
+        }
+    }
+}
+
 bool canClearBlock() {
     World test;
     test.set({20, 1, 9}, Material::ironstone);
@@ -534,6 +557,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
         verifyPlayerCheckpoint(root);
         verifyPlayControls(window.handle, world, renderer);
         benchmarkShelter(world);
+        lightTerrainBenchmark(world);
         renderer.update(world, player.eye(), world.takeMeshChanges());
     }
     const auto& views = interior ? interiorViews : outdoorViews;
@@ -623,6 +647,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
             }
             if (!input.inventoryOpen && input.place) edit(world, renderer, player, false, notice);
             input.dig = input.place = false;
+            if (world.simulateBlocks(std::min(elapsed, .15f), player.feet) && !world.outdoors()) renderer.rebuild(world);
             saveElapsed += elapsed;
             if (saveElapsed >= .5f) {
                 world.flushOne();
@@ -639,6 +664,12 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
             if (frame == 821) SendMessageW(window.handle, WM_KEYDOWN, 'F', 0);
         }
 
+        const bool reliefCapture = benchmark && !interior && frame == 875;
+        if (reliefCapture) {
+            player.feet = {17.5, surfaceAt(World::defaultSeed, 17, 15) + 1., 15.5};
+            player.yaw = -93;
+            player.pitch = 5;
+        }
         const InventoryLayout layout(width, height);
         const bool inventoryCapture = benchmark && !interior && frame == 901;
         const bool dropsCapture = benchmark && !interior && frame == 900;
@@ -674,6 +705,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, const std::filesystem
                       title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight, player.inventory, player.health,
                       player.drops, std::fmod(std::chrono::duration<float>(now - started).count(), 72.f), input.inventoryOpen, cursor.x, cursor.y);
 
+        if (reliefCapture) captureFailed |= !saveFrame(output / "terrain-relief.png", width, height);
         if (dropsCapture) captureFailed |= !saveFrame(output / "pickups.png", width, height);
         if (inventoryCapture) {
             captureFailed |= !saveFrame(output / "inventory.png", width, height);

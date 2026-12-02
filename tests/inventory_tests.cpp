@@ -69,5 +69,38 @@ int main() {
     drops.tick(world, feet, bag, 0);
     if (!drops.entries().empty() || bag.at(pack) != Stack{Item::pick, 1}) return 19;
 
+    if (miningYield(Material::stone) != Item(Material::cobblestone) ||
+        miningYield(Material::grass) != Item(Material::soil) ||
+        miningYield(Material::coalOre) != Item::coal ||
+        materialOf(Item::coal) != Material::air || !validStack({Item::coal, 16})) return 20;
+
+    const Vec3 away{22.5, 1, 10.5};
+    const Cell support{24, 2, 7}, sand{24, 3, 7}, gravel{24, 4, 7};
+    world.set(support, Material::stone);
+    world.set(sand, Material::sand);
+    world.set(gravel, Material::gravel);
+    world.setStress(gravel, 3);
+    world.simulateBlocks(.1, away);
+    if (world.get(sand) != Material::sand || world.get(gravel) != Material::gravel) return 21;
+    world.set(support, Material::air);
+    for (int i = 0; i < 8; ++i) world.simulateBlocks(.1, away);
+    if (world.get({24, 1, 7}) != Material::sand || world.get({24, 2, 7}) != Material::gravel ||
+        world.get(gravel) != Material::air || world.state({24, 2, 7}).stress != 3) return 22;
+
+    const Cell grass{20, 3, 6}, up{21, 4, 6}, farUp{19, 5, 6}, covered{20, 3, 7};
+    world.set(up, Material::soil);
+    world.set(farUp, Material::soil);
+    world.set({20, 4, 7}, Material::stone);
+    world.set(covered, Material::soil);
+    world.set(grass, Material::grass);
+    world.simulateBlocks(.1, away);
+    if (world.get(up) != Material::soil) return 23;
+    world.simulateBlocks(2.5, away);
+    if (world.get(up) != Material::grass || world.get(farUp) != Material::soil ||
+        world.get(covered) != Material::soil) return 24;
+    world.set({20, 4, 7}, Material::air);
+    world.simulateBlocks(2.5, away);
+    if (world.get(covered) != Material::grass) return 25;
+
     std::cout << "Inventory, equipment validation, drops and block-state checks passed.\n";
 }

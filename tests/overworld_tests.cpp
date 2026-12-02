@@ -36,7 +36,7 @@ void validateTerrain() {
     const auto b = generateColumn(seed, {-1, 1});
     require(a.blocks == generateColumn(seed, {-1, 0}).blocks, "Terrain was not deterministic");
     require(a.blocks != generateColumn(seed + 1, {-1, 0}).blocks, "Different seeds yielded the same column");
-    require(a.blocks[columnIndex(5, 8, 6)] == Material::timber, "Spawn landmark trunk is missing");
+    require(a.blocks[columnIndex(5, surfaceAt(seed, -3, 6) + 1, 6)] == Material::timber, "Spawn landmark trunk is missing");
     bool canopyB = false, caveFound = false;
     for (int z = 0; z < chunkSize; ++z) {
         for (int x = 0; x < chunkSize; ++x) {
@@ -47,6 +47,43 @@ void validateTerrain() {
         }
     }
     require(canopyB && caveFound, "Cross-border canopy or underground cave is missing");
+    bool gravel = false, limestone = false, variedQuota = false;
+    int firstCoal = -1;
+    for (int z = -5; z <= 5; ++z) {
+        for (int x = -5; x <= 5; ++x) {
+            const auto chunk = generateColumn(seed, {x, z});
+            const int coal = int(std::ranges::count(chunk.blocks, Material::coalOre));
+            require(coal >= 4 && coal <= 16, "Generated coal quota was outside 4–16");
+            if (firstCoal < 0) firstCoal = coal;
+            variedQuota |= coal != firstCoal;
+            gravel |= std::ranges::find(chunk.blocks, Material::gravel) != chunk.blocks.end();
+            limestone |= std::ranges::find(chunk.blocks, Material::limestone) != chunk.blocks.end();
+        }
+    }
+    require(gravel && limestone && variedQuota, "Resources did not vary across chunks");
+    int low = 128, high = -64;
+    for (int x = -10; x <= 10; ++x)
+        for (int z = -10; z <= 10; ++z) {
+            const int y = surfaceAt(seed, x, z);
+            low = std::min(low, y);
+            high = std::max(high, y);
+        }
+    require(high - low >= 4, "Spawn terrain did not have enough nearby relief");
+    std::vector<Cell> route{{0, 0, 0}};
+    std::unordered_set<Cell, CellHash> seen{{0, 0, 0}};
+    bool escaped = false;
+    for (std::size_t i = 0; i < route.size() && !escaped; ++i) {
+        const auto cell = route[i];
+        for (const auto dir : neighbors) {
+            if (dir.y) continue;
+            const Cell next{cell.x + dir.x, 0, cell.z + dir.z};
+            if (std::abs(surfaceAt(seed, cell.x, cell.z) - surfaceAt(seed, next.x, next.z)) > 1 ||
+                !seen.insert(next).second) continue;
+            escaped |= std::max(std::abs(next.x), std::abs(next.z)) >= 16;
+            route.push_back(next);
+        }
+    }
+    require(escaped, "The rough terrain surrounded spawn with unclimbable slopes");
     std::array<bool, 3> biomes{};
     int highest = 0;
     for (int z = -1024; z <= 1024; z += 8) {
@@ -71,6 +108,11 @@ void validatePersistence(const fs::path& root) {
                 !world.set({0, 128, 0}, Material::slate), "Height barriers failed");
         require(world.set(placed, Material::ember) && !world.damage(placed, 1) && world.setStress(placed, 13),
                 "Unable to edit a loaded block");
+        const Cell borderGrass{7, 27, 0}, borderDirt{8, 28, 0};
+        require(world.set(borderGrass, Material::grass) && world.set(borderDirt, Material::soil),
+                "Unable to set grass boundary fixture");
+        for (int tick = 0; tick < 16; ++tick) world.simulateBlocks(2.5, origin);
+        require(world.get(borderDirt) == Material::grass, "Grass failed to spread over a chunk seam");
         require(world.lightsNear({1, 1}).size() == 1, "Emitter is missing across the chunk boundary");
 
         for (int x : {8, 16, 24, 32, 40, 48, 56, 64}) {

@@ -22,7 +22,7 @@ private:
     void compile(unsigned mesh, const std::vector<Face>& faces,
                  const std::vector<LightSource>& lights, int originX, int originZ) const;
     void drawMeshes(Vec3 eye, int referenceX, int referenceZ) const;
-    unsigned textures_[int(Material::count)]{};
+    unsigned textures_[int(Material::count) + 1]{};
 };
 
 bool saveFrame(const std::filesystem::path& path, int width, int height);

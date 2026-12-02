@@ -39,11 +39,47 @@ float noise3(std::uint32_t seed, int x, int y, int z, int scale) {
 }
 
 bool cave(std::uint32_t seed, int x, int y, int z, int surface) {
-    if (y <= minY || (std::abs(x) < 12 && std::abs(z) < 12 && y > surface - 6)) return false;
+    if (y <= minY + 4 || (std::abs(x) < 12 && std::abs(z) < 12 && y > surface - 6)) return false;
     const float a = noise3(seed + 71, x, y, z, 18) - .5f;
     const float b = noise3(seed + 97, x, y, z, 21) - .5f;
     const float threshold = y > surface - 3 ? .007f : .013f;
     return a * a + b * b < threshold;
+}
+// Grow small connected clusters within the column until its seeded quota is met.
+void depositCoal(TerrainColumn& column, std::uint32_t seed, ChunkKey key) {
+    std::uint32_t roll = hash(seed + 503, key.x, 0, key.z);
+    int remaining = 4 + int(roll % 13);
+    auto next = [&] { roll = roll * 1664525u + 1013904223u; return roll; };
+    auto vein = [&](int index) {
+        std::array<int, 16> cells{};
+        int size = 0;
+        auto add = [&](int i) {
+            if (!remaining || column.blocks[i] != Material::stone) return;
+            cells[size++] = i;
+            column.blocks[i] = Material::coalOre;
+            --remaining;
+        };
+        add(index);
+        for (int i = 0; i < size && remaining > 0; ++i) {
+            const int at = cells[i], layer = chunkSize * chunkSize;
+            const int x = at % chunkSize, z = at / chunkSize % chunkSize, y = at / layer + minY;
+            const std::array<int, 6> steps{
+                x > 0 ? at - 1 : at, x < chunkSize - 1 ? at + 1 : at,
+                z > 0 ? at - chunkSize : at, z < chunkSize - 1 ? at + chunkSize : at,
+                y > minY + 1 ? at - layer : at, y < maxY - 1 ? at + layer : at
+            };
+            const int offset = int(next() % steps.size());
+            for (int j = 0; j < int(steps.size()); ++j) add(steps[(offset + j) % steps.size()]);
+        }
+    };
+    for (int attempt = 0; remaining && attempt < 24; ++attempt) {
+        const auto sample = next();
+        const int x = int((sample >> 20) % chunkSize), z = int((sample >> 16) % chunkSize);
+        const int ceiling = std::min(surfaceAt(seed, key.x * chunkSize + x, key.z * chunkSize + z) - 3, 48);
+        const int y = minY + 7 + int((sample >> 1) % (ceiling - (minY + 7) + 1));
+        vein(columnIndex(x, y, z));
+    }
+    for (int i = chunkSize * chunkSize; remaining && i < columnCells; ++i) vein(i);
 }
 }
 
@@ -54,12 +90,15 @@ Biome biomeAt(std::uint32_t seed, int x, int z) {
 }
 
 int surfaceAt(std::uint32_t seed, int x, int z) {
-    const float rolling = noise(seed + 13, x, z, 50);
-    const float detail = noise(seed + 37, x, z, 15);
-    const float ridge = std::max(0.f, noise(seed + 61, x, z, 144) - .57f);
-    const int normal = 3 + int(rolling * 10 + detail * 3 + ridge * ridge * 240);
-    const float spawnBlend = std::clamp((float(std::max(std::abs(x), std::abs(z))) - 8.f) / 18.f, 0.f, 1.f);
-    return int(std::lerp(7.f, float(normal), spawnBlend));
+    const float rolling = noise(seed + 13, x, z, 48);
+    const float detail = noise(seed + 37, x, z, 15) - .5f;
+    const float grain = noise(seed + 43, x, z, 6) - .5f;
+    const float ridge = std::max(0.f, noise(seed + 61, x, z, 144) - .52f);
+    const float hills = biomeAt(seed, x, z) == Biome::plains ? .72f : 1.f;
+    const float normal = 4.f + rolling * 12.f + (detail * 11.f + grain * 4.f) * hills
+        + ridge * ridge * (235.f + detail * 120.f);
+    const float spawnBlend = std::clamp((float(std::max(std::abs(x), std::abs(z))) - 1.f) / 12.f, 0.f, 1.f);
+    return std::clamp(int(std::round(std::lerp(7.f, normal, spawnBlend))), 1, 108);
 }
 
 TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key) {
@@ -67,19 +106,31 @@ TerrainColumn generateColumn(std::uint32_t seed, ChunkKey key) {
     const int ox = key.x * chunkSize, oz = key.z * chunkSize;
     for (int z = 0; z < chunkSize; ++z) {
         for (int x = 0; x < chunkSize; ++x) {
-            const auto biome = biomeAt(seed, ox + x, oz + z);
-            const int surface = surfaceAt(seed, ox + x, oz + z);
+            const int wx = ox + x, wz = oz + z;
+            const auto biome = biomeAt(seed, wx, wz);
+            const int surface = surfaceAt(seed, wx, wz);
+            const int topsoil = 2 + int(noise(seed + 271, wx, wz, 13) * 4);
+            const float gravelCover = noise(seed + 277, wx, wz, 9);
             for (int y = minY; y <= surface; ++y) {
-                if (cave(seed, ox + x, y, oz + z, surface)) continue;
-                Material material = Material::slate;
-                if (y > surface - 4) {
+                // Thin surface layers can settle once support is removed.
+                if (cave(seed, wx, y, wz, surface)) continue;
+                Material material = Material::stone;
+                if (y > surface - topsoil) {
                     if (biome == Biome::desert) material = Material::sand;
+                    else if (gravelCover > .84f && y >= surface - 1) material = Material::gravel;
                     else material = y == surface ? Material::grass : Material::soil;
+                } else if (y > minY + 4) {
+                    const float patch = noise3(seed + 307, wx, y, wz, 12);
+                    if (patch > .79f) material = Material::gravel;
+                    else if (patch < .17f) material = Material::soil;
+                    else if (noise3(seed + 311, wx, y, wz, 20) > .78f) material = Material::limestone;
                 }
                 column.blocks[columnIndex(x, y, z)] = material;
             }
         }
     }
+
+    depositCoal(column, seed, key);
 
     // Consider roots beyond the column so a canopy is independent of load order.
     auto plant = [&](int x, int y, int z, Material material) {

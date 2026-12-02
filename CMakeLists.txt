@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 project(DarkCraft LANGUAGES CXX)
 
 find_package(Threads REQUIRED)
-add_library(voxel src/world.cpp src/terrain.cpp src/overworld.cpp src/drops.cpp)
+add_library(voxel src/world.cpp src/terrain.cpp src/overworld.cpp src/drops.cpp src/block_sim.cpp)
 target_link_libraries(voxel PRIVATE Threads::Threads)
 target_include_directories(voxel PUBLIC src)
 target_compile_features(voxel PUBLIC cxx_std_20)

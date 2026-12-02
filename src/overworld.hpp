@@ -17,7 +17,7 @@ public:
 
     Overworld(std::filesystem::path root, std::uint32_t seed);
     ~Overworld();
-    void tick(ChunkKey center);
+    std::optional<ChunkKey> tick(ChunkKey center);
     void flushOne();
     void flush();
     const TerrainColumn* column(ChunkKey key) const;

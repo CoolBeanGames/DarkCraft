@@ -19,3 +19,9 @@ The Windows save root is `%LOCALAPPDATA%/DarkCraft/saves/overworld-7241`. A per-
 ## Lighting
 
 Indoor and outdoor rendering share the same ambient baseline, local-light falloff, camera spotlight, and full blackout after 14 blocks of view depth. There is no outdoor sky fill. Lamp lighting is radial vertex shading in this slice. Cached propagation and the selected distant-light experiment remain open.
+
+## Geological materials and block updates
+
+Terrain layers combine broad hills and ridges with shorter relief, variable surface layers and world-space gravel, dirt and limestone patches. Fresh 8 × 8 columns generate 4–16 coal ore blocks in local veins. Chunk files still take precedence over generation so existing player edits survive. Material IDs were appended. Inventory maps Stone to Cobblestone, grass to Dirt, and coal ore to non-placeable Coal at the pickup boundary.
+
+src/block_sim.cpp owns de-duplicated, budgeted gravity and grass queues. Loaded columns and edits enqueue relevant cells. Sand and gravel fall one voxel per update when the cell below is empty, carrying health and stress. Grass spreads over exposed dirt in a horizontally adjacent column within one block of height. Chunk transitions discard inactive simulation entries, and edits use the normal chunk mesh and save paths.

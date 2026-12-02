@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <memory>
+#include <deque>
 #include <vector>
 #include <unordered_map>
 
@@ -48,6 +49,7 @@ public:
     bool loaded(ChunkKey key) const;
     std::size_t activeCount() const;
     void stream(Vec3 feet);
+    bool simulateBlocks(double elapsed, Vec3 feet);
     void flushOne();
     void flush();
     std::unordered_set<ChunkKey, ChunkHash> takeMeshChanges();
@@ -72,5 +74,18 @@ private:
     static int localIndex(Cell cell, ChunkKey key);
     void writeState(Cell cell, BlockState state);
     static int index(Cell cell);
+    struct BlockQueue {
+        std::deque<Cell> pending;
+        std::unordered_set<Cell, CellHash> queued;
+        void add(Cell cell);
+        Cell pop();
+        void prune(const World& world);
+    };
+    BlockQueue gravity_, grass_;
+    std::optional<ChunkKey> lastSimulationCenter_;
+    double gravityTime_ = 0, grassTime_ = 0;
+    bool canGrassSpread(Cell cell) const;
+    void scheduleEdit(Cell cell);
+    void scheduleColumn(ChunkKey key);
 };
 }
