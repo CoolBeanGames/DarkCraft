@@ -132,3 +132,13 @@ Chunk activation resumes straight gravity. Ordinary edits can also wake diagonal
 src/gamepad.hpp and src/gamepad.cpp poll the first available Windows XInput slot and normalize sticks with radial deadzones. Trigger hysteresis preserves stable press and release edges. Gamepad buttons already held on reconnect or focus return must be released before firing a new action. Gameplay combines pad axes with the existing movement path and routes trigger actions through the regular interaction and mining logic. Inventory and pause use the shared menu actions and layouts. The title polls separately to move Win32 focus. Text entry remains keyboard-based.
 
 The tagged Sorrow laptop playtest and separate controller preview use independent build directories. Synthetic input is covered by the Windows benchmark fixture. Physical controller verification is pending.
+
+## Controller recipes, daylight, and animal pens
+
+The Win32 session tracks the last effective input device. Controller button legends vary by gameplay, pause, inventory, recipe book, title, and respawn. D-pad navigation selects slots from the current inventory layout. The right bumper opens the starter recipe book in crafting menus. Recipe autofill stages inventory first and commits only after it can supply every ingredient. The existing StationInventory path handles crafting and transfer.
+
+The Overworld F3 cycle has 600 seconds of day and 300 seconds of night. Sleeping during a cycle night sets the clock to dawn. Bed healing still uses its own timer. Perpetual darkness remains the F3-off state.
+
+Livestock has a bounded active roster with passive spawns and managed animals. Wheat primes matching adult pairs, advances juvenile growth, and leaves a post-breeding cooldown. Managed animals persist in player checkpoint v6 per realm. Shears and milk buckets use appended item IDs. Sheep regrow wool after 60 seconds, and juvenile growth takes 300 seconds before feeding bonuses.
+
+Fences and closed gates occupy one build voxel with 1.55-block collision shared by players and mobs. Open gates leave a passable cell. Fences and gates do not hide adjacent terrain faces. The portal renderer emits only the two faces aligned with the portal plane and skips each cell's side walls.

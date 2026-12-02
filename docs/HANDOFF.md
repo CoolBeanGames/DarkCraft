@@ -11,3 +11,9 @@ Build evidence is in dev/reports/sorrow-update/REPORT.md. Schema 2 item data and
 ## Controller preview
 
 Sorrow Playtest v0.2 is published from d17929c and its original build remains in out/sorrow-update/Release. The separate preview is out/controller-preview/Release/DarkCraft.exe. It adds Windows XInput gameplay and menu controls. All six CTest suites, synthetic pad actions and the title, Overworld and Archive smoke runs passed. The development desktop had no connected pad. Controls and capture evidence are in dev/reports/controller-preview/REPORT.md.
+
+## Controller crafting and husbandry follow-up
+
+The new local build is out/husbandry-preview/Release/DarkCraft.exe. The Windows release and previous controller build remain available. The controller recipe book includes nine starter recipes for 2 × 2 and 3 × 3 crafting. Use RB to open it, the D-pad to browse, A to fill the grid, and Y to craft into storage.
+
+The new build can read old player checkpoints and writes v6 after saving. Use a copy of any world you still plan to open in an older executable. Managed livestock save and restore with the world. The stable content catalog was regenerated for fence gates, shears and milk buckets.

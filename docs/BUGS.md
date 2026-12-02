@@ -80,3 +80,12 @@ Developer fixes are in 0c79585. F1 annotation selection is in 50e1f82. Existing 
 | 1796240362330-0 | Lava converts adjacent sand into glass. | Fixed |
 | 1796240469918-0 | Hostiles search for short dry detours and livestock check ahead for lava. | Fixed for local routes |
 | 1796240504668-0 | Reduced the cave carving threshold by 25% in newly generated columns. | Fixed |
+
+## Controller and paddock F1 reports
+
+| Report | Resolution |
+| --- | --- |
+| 1796242138931-0 | Portal surfaces draw on their actual plane without per-cell side walls. |
+| 1796242243418-0 | Fence no longer hides the supporting terrain face. |
+| 1796242275762-0 | Fence no longer hides faces of adjoining terrain blocks. |
+| 1796242287002-0 | Craftable fence gates toggle open and shut and use the fence collision height when closed. |
