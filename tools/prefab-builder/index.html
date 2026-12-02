@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DarkCraft Prefab Builder</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true">◆</span><div>DarkCraft<strong>Prefab Builder</strong></div></div>
+    <div class="file-actions">
+        <button id="new">New</button><button id="open">Open JSON</button>
+        <button id="example">Example</button>
+    </div>
+    <input id="name" aria-label="Prefab name" maxlength="120" value="Untitled prefab">
+    <button id="report" title="Capture a bug report (F1)">F1 Report</button>
+    <button id="save" class="primary">Export JSON</button>
+</header>
+<main>
+    <aside class="palette">
+        <h1>Blocks <small id="block-count"></small></h1>
+        <input type="search" id="search" placeholder="Search name or block ID" aria-label="Search blocks">
+        <div id="blocks" class="block-list"></div>
+    </aside>
+    <section class="workspace" aria-label="3D workspace">
+        <nav class="toolbar" aria-label="Editing tools">
+            <div class="tools" id="tools">
+                <button data-tool="paint" aria-pressed="true" title="1">Place</button>
+                <button data-tool="erase" aria-pressed="false" title="2">Erase</button>
+                <button data-tool="inspect" aria-pressed="false" title="3">Inspect</button>
+                <button data-tool="socket" aria-pressed="false" title="4">Socket</button>
+            </div>
+            <div class="view-actions">
+                <button id="undo" title="Ctrl+Z" disabled>Undo</button>
+                <button id="redo" title="Ctrl+Y" disabled>Redo</button>
+                <button id="frame" title="Frame prefab (F)">Frame</button>
+            </div>
+        </nav>
+        <div class="viewport">
+            <canvas id="scene" tabindex="0" aria-label="Prefab viewport"></canvas>
+            <div class="axes" aria-hidden="true"><span>+X East</span><span>+Y Up</span><span>+Z South</span></div>
+            <div class="layer">
+                <label>Build Y <input type="number" id="layer" value="0" min="-128" max="127"></label>
+                <label><input id="slice" type="checkbox"> Paint layer only</label>
+                <label><input id="cutaway" type="checkbox"> Hide above</label>
+            </div>
+        </div>
+        <footer>Right drag orbit <span>·</span> Middle or Shift drag pan <span>·</span> Wheel zoom</footer>
+    </section>
+    <aside class="inspector">
+        <section>
+            <h2>Selection</h2>
+            <div id="selection">Click a cell with Inspect.</div>
+        </section>
+        <section>
+            <h2>Room sockets</h2>
+            <p>Choose Socket and click an anchor cell. Pair opposing faces to snap rooms together.</p>
+            <div class="socket-form">
+                <input id="socket-name" maxlength="80" aria-label="Next socket name" placeholder="Socket name">
+                <select id="facing" aria-label="Next socket facing">
+                    <option>north</option><option>south</option><option>east</option>
+                    <option>west</option><option>up</option><option>down</option>
+                </select>
+            </div>
+            <div id="sockets"></div>
+            <button id="merge">Snap another prefab</button>
+        </section>
+    </aside>
+</main>
+<div class="status" role="status"><span id="status">Loading DarkCraft catalog…</span><span id="stats"></span></div>
+<input id="file" type="file" accept="application/json,.json" hidden>
+<input id="merge-file" type="file" accept="application/json,.json" hidden>
+<dialog id="chest-dialog">
+    <form method="dialog">
+        <h2>Chest loot rules</h2>
+        <p id="chest-location"></p>
+        <p>An empty allowlist accepts any item in the game’s loot pool. The denylist always wins.</p>
+        <input id="item-search" type="search" placeholder="Search items or item IDs" aria-label="Search chest item IDs">
+        <div class="rule-list" id="items"></div>
+        <div class="dialog-actions"><button value="cancel">Cancel</button><button class="primary" value="save">Apply rules</button></div>
+    </form>
+</dialog>
+<dialog id="snap-dialog">
+    <form method="dialog">
+        <h2>Snap another prefab</h2>
+        <label>Current room <select id="target-socket"></select></label>
+        <label id="source-label">Incoming room <select id="source-socket"></select></label>
+        <div class="dialog-actions"><button value="cancel">Cancel</button><button class="primary" value="snap">Snap rooms</button></div>
+    </form>
+</dialog>
+<dialog id="report-dialog">
+    <form method="dialog">
+        <h2>Prefab Builder report</h2>
+        <p>The original screenshot is saved. Draw on it or click to place annotation text.</p>
+        <div class="annotation-tools">
+            <button type="button" id="pen" aria-pressed="true">Pen</button>
+            <button type="button" id="annotation-mode" aria-pressed="false">Text</button>
+            <input id="annotation" maxlength="120" placeholder="Annotation text" aria-label="Annotation text">
+            <button type="button" id="clear-annotation">Clear marks</button>
+        </div>
+        <canvas id="annotation-canvas" aria-label="Captured viewport annotation"></canvas>
+        <textarea id="note" maxlength="8000" rows="3" placeholder="Describe what happened (optional)" aria-label="Bug description"></textarea>
+        <div class="dialog-actions"><button value="cancel">Done without notes</button><button class="primary" value="save">Save notes</button></div>
+    </form>
+</dialog>
+<script type="module" src="/app.mjs"></script>
+</body>
+</html>
