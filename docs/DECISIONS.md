@@ -1,5 +1,6 @@
 # Decisions
 
-- Start with C++20, CMake, MSVC, Win32 input and Windows OpenGL. The initial Windows build requires no downloaded dependencies. Compatibility and integrated GPU performance remain to be verified. Evaluate a modern GPU buffer path before scaling the world.
-- Keep the first environment finite and deterministic. Establish a measurable baseline before adding streaming or physics.
-- Treat the attached images as direction for mood and materials. DarkCraft will use original geometry and assets.
+- Start with C++20, CMake, MSVC, Win32 input and Windows OpenGL. No third-party downloads are needed for the first build. Evaluate a modern GPU buffer path before scaling the world.
+- Keep the first environment finite and deterministic. Establish a measured render baseline before adding streaming or physics.
+- Use the supplied images for atmosphere and materials. Create original geometry and pixel textures.
+- Dec 2 playtest feedback set full-block clearance as the jump criterion, moved the full-black fog threshold to 14 units of view depth, and added a default-on flashlight prototype. Future inventory will control flashlight availability.

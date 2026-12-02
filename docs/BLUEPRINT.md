@@ -1,13 +1,11 @@
 # Architecture blueprint
 
-## Current state
-
-Repository bootstrap. The first slice will use a C++20 engine library for deterministic voxel state and camera queries, a Win32/OpenGL executable, and CTest checks that run without graphics.
-
-| Boundary | Owner | Contract |
+| Boundary | Paths | Contract |
 | --- | --- | --- |
-| Voxel world | Engine | Compact material IDs, seeded scene, bounds-safe access and exposed-face extraction |
-| Windows shell | Executable | Input, fixed-step movement, presentation, diagnostics and capture |
-| Documentation | Project | Design defines intent. Roadmap tracks sequencing. Handoff tracks the verified revision and next step. |
+| Voxel state | src/world.hpp, src/world.cpp | Compact 40 × 16 × 52 material array. Seeded scene. Outside reads as air for meshing and blocks player movement. DDA exposes hit and previous cells. |
+| Game shell | src/main.cpp | Win32 input/window, 120 Hz collision, player edits and developer controls. F toggles a prototype camera light. The input state can later consume equipped item state. |
+| Rendering | src/render.hpp, src/render.cpp | Generates original 32 px textures and renders exposed faces from OpenGL display lists. Edits rebuild synchronously. Lights use radial vertex falloff and the camera spotlight uses an additive, depth-tested pass. Fog reaches black at 14 units of view depth. |
+| Bug capture | src/bugs.hpp, src/bugs.cpp | Saves the game back buffer before swap. Each report has an exclusive directory and atomically published JSON. |
+| Verification | tests/world_tests.cpp, --benchmark | CTest covers world invariants. The benchmark checks one-block jump clearance, captures four camera views and exercises F1 twice in a sandboxed output directory. |
 
-Keep GPU and operating-system types outside voxel state. The first scene fits in one finite volume. Chunk ownership, background streaming, persistence and structural physics are later milestones.
+Keep platform and GPU types out of the voxel library. Before scaling, move edits to chunk-local meshes and lighting to cached propagation. Recording will consume supplied game frames through an isolated encoder. See PARALLEL.md.
