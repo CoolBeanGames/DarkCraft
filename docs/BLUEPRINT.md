@@ -156,3 +156,5 @@ The F9 toggle also controls a separate XAudio2 loop using assets/audio/glitch-st
 ## Android platform boundaries
 
 src/player.hpp, src/player_checkpoint.cpp and src/world_actions.* own reusable player state, save format, and block action rules. Windows passes render, audio, station and sleep hooks into those actions. Android uses the same rules from the NativeActivity host. Its Java world picker owns app-private world metadata and passes the selected world ID and seed by intent. docs/ANDROID_PORT.md tracks remaining integration and device verification.
+
+src/realm_links.* owns the persisted mapping between paired portals, and src/world_geometry.hpp supplies block geometry to both renderers. Android's DarkCraftActivity owns the startup overlay, bitmap atlas assembly and SoundPool lifecycle. The native host owns EGL and signals the activity after presenting populated terrain.

@@ -8,6 +8,10 @@ Seven older test reports were deleted at the designer’s request.
 
 The designer also submits feature requests and adjustments through F1. Check the queue before each DarkCraft change. Read the note and screenshot together, track actionable work, and leave ambiguous records open with the known blocker.
 
+## Android launch report
+
+The designer reported a black screen on the first Android APK. The next preview reports loading and known EGL startup failures in the activity and dismisses the loading message only after a rendered terrain frame is presented. Device verification is blocked until ADB has a ready device or the APK can be tested on a phone.
+
 
 ## F1 requests queued during the creative build
 
