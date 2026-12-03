@@ -29,7 +29,7 @@ GameAudio::Sample GameAudio::load(const std::filesystem::path& path) {
 
 GameAudio::GameAudio(const std::filesystem::path& assets) {
     constexpr const char* names[]{"dirt","gravel","stone","wood","pickup","player-hurt","mob-hurt","swing",
-        "tool-break","footstep","mob","chest-open","chest-close","furnace","drone","sheep","monster-growl","step-dirt","step-grass","step-gravel","step-stone","step-wood","step-water","monster-poof","griefer-hiss","blast"};
+        "tool-break","footstep","mob","chest-open","chest-close","furnace","drone","sheep","monster-growl","step-dirt","step-grass","step-gravel","step-stone","step-wood","step-water","monster-poof","griefer-hiss","blast","glitch-static"};
     static_assert(std::size(names)==unsigned(Sound::count));
     for (unsigned i=0;i<samples_.size();++i) samples_[i]=load(assets/(std::string(names[i])+".wav"));
     const auto com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
@@ -68,7 +68,7 @@ void GameAudio::start(Sound sound, bool loop) {
     buffer.AudioBytes=UINT32(sample.pcm.size());
     buffer.pAudioData=sample.pcm.data();
     buffer.LoopCount=loop ? XAUDIO2_LOOP_INFINITE : 0;
-    free->source->SetVolume(sound==Sound::drone ? .64f : sound==Sound::furnace ? .36f : .8f);
+    free->source->SetVolume(sound==Sound::drone ? .64f : sound==Sound::glitchStatic ? .48f : sound==Sound::furnace ? .36f : .8f);
     if (FAILED(free->source->SubmitSourceBuffer(&buffer)) || FAILED(free->source->Start())) { free->source->DestroyVoice(); *free={}; return; }
 }
 void GameAudio::play(Sound sound) { if (!paused_) start(sound,false); }
@@ -95,6 +95,15 @@ void GameAudio::nightDrone(bool active) {
     droneActive_=active;
     if(active) start(Sound::drone,true);
     else for(auto& voice:voices_) if(voice.source && voice.sound==Sound::drone) {
+        voice.source->DestroyVoice();
+        voice={};
+    }
+}
+void GameAudio::glitchStatic(bool active) {
+    if(glitchActive_==active) return;
+    glitchActive_=active;
+    if(active) start(Sound::glitchStatic,true);
+    else for(auto& voice:voices_) if(voice.source && voice.sound==Sound::glitchStatic) {
         voice.source->DestroyVoice();
         voice={};
     }

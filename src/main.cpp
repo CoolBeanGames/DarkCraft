@@ -2779,6 +2779,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             SendMessageW(window.handle,WM_KEYDOWN,VK_F9,0);
             if(!input.glitch) throw std::runtime_error("F9 did not enable glitch mode.");
         }
+        if(gameAudio) gameAudio->glitchStatic(input.glitch);
         if(input.glitch) renderer.drawGlitch(width,height,glitchCapture?3.38:std::chrono::duration<double>(now-started).count());
         if(glitchCapture) {
             captureFailed|=!saveFrame(output/"glitch-on.png",width,height);
