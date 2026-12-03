@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>DarkCraft Block Builder</title>
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="app.mjs"></script>
+</head>
+<body>
+<header>
+    <div class="brand"><span>DarkCraft</span><h1>Block Builder</h1></div>
+    <nav aria-label="Project actions">
+        <button id="new">New project</button>
+        <button id="openZip">Open ZIP</button>
+        <button id="openFolder">Open folder</button>
+        <button id="export" class="primary">Save / export ZIP</button>
+        <input id="zipInput" type="file" accept=".zip" hidden>
+        <input id="folderInput" type="file" webkitdirectory multiple hidden>
+    </nav>
+</header>
+<main>
+    <aside class="left">
+        <section>
+            <h2>Project</h2>
+            <form id="projectForm">
+                <label>Display name<input id="displayName" required></label>
+                <label>Block key<input id="blockKey" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]*"></label>
+                <div id="size" class="axis"></div>
+                <label>Existing catalog reference<select id="reference"><option value="">None</option></select></label>
+                <button>Apply project settings</button>
+            </form>
+        </section>
+        <section>
+            <div class="row split"><h2>Parts</h2><button id="add">Add cuboid</button></div>
+            <ul id="parts" aria-label="Cuboid parts"></ul>
+            <div class="row wrap">
+                <button id="duplicate">Duplicate</button><button id="mirror">Mirror X</button>
+                <button id="remove">Remove</button><button id="clear">Clear selection</button>
+            </div>
+        </section>
+        <section>
+            <h2>Examples</h2>
+            <div id="examples"></div>
+        </section>
+    </aside>
+    <section class="workspace" aria-label="Model preview">
+        <div class="viewport-tools">
+            <div class="row" id="views" aria-label="Camera views">
+                <button data-view="perspective" aria-pressed="true">Perspective</button>
+                <button data-view="front" aria-pressed="false">Front</button>
+                <button data-view="top" aria-pressed="false">Top</button>
+            </div>
+            <div class="row">
+                <label class="check"><input id="showBounds" type="checkbox" checked> Bounds</label>
+                <label class="check"><input id="showTags" type="checkbox" checked> Tags</label>
+            </div>
+        </div>
+        <div class="stage">
+            <canvas id="scene" aria-label="Block viewport. Click a face to select it."></canvas>
+            <div id="markers" aria-hidden="true"></div>
+            <div class="orientation">+Y up · +X right · −Z front</div>
+        </div>
+        <div class="viewport-footer">
+            <span id="measure"></span><span>Drag to orbit · Scroll to zoom</span>
+        </div>
+    </section>
+    <aside class="right">
+        <section>
+            <h2>Transform</h2>
+            <p id="empty">Select a cuboid to edit it.</p>
+            <form id="partForm" hidden>
+                <label>Part name<input id="partName" required></label>
+                <div id="transform"></div>
+                <button>Apply transform</button>
+            </form>
+        </section>
+        <section>
+            <h2>Face</h2>
+            <form id="faceForm" hidden>
+                <div class="row split"><label>Local side<select id="side"></select></label><output id="faceId"></output></div>
+                <label>Texture<select id="texture"></select></label>
+                <div class="row wrap">
+                    <button type="button" id="importTexture">Import PNG</button>
+                    <button type="button" id="useCatalog">Copy referenced atlas</button>
+                    <input id="textureInput" type="file" accept="image/png,.png" hidden>
+                </div>
+                <canvas id="atlas" width="288" height="192" aria-label="Texture atlas. Click a tile to select it."></canvas>
+                <label>Atlas tile<select id="tile"></select></label>
+                <div id="rect" class="axis"></div>
+                <div class="row wrap">
+                    <label>Rotation<select id="rotation"></select></label>
+                    <label class="check"><input id="flipU" type="checkbox"> Flip U</label>
+                    <label class="check"><input id="flipV" type="checkbox"> Flip V</label>
+                </div>
+                <h3>Face tags</h3>
+                <div id="tags"></div>
+                <button type="button" id="addTag">Add tag</button>
+                <label class="check"><input id="outward" type="checkbox"> Outward port</label>
+                <label>Port name (optional)<input id="portName"></label>
+                <button class="primary">Apply face</button>
+            </form>
+        </section>
+    </aside>
+</main>
+<footer id="status" role="status">Loading editor…</footer>
+<dialog id="newDialog">
+    <form id="newForm">
+        <h2>New block project</h2>
+        <label>Display name<input id="newName" value="Untitled block" required></label>
+        <label>Block key<input id="newKey" value="untitled-block" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]*"></label>
+        <div id="newSize" class="axis"></div>
+        <div class="row split"><button type="button" id="cancelNew">Cancel</button><button class="primary">Create project</button></div>
+    </form>
+</dialog>
+</body>
+</html>
