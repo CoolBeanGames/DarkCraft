@@ -1,4 +1,5 @@
 #include "game_audio.hpp"
+#include <objbase.h>
 
 #include <algorithm>
 #include <cstring>
@@ -31,15 +32,18 @@ GameAudio::GameAudio(const std::filesystem::path& assets) {
         "tool-break","footstep","mob","chest-open","chest-close","furnace","drone","sheep","monster-growl","step-dirt","step-grass","step-gravel","step-stone","step-wood","step-water","monster-poof","griefer-hiss","blast"};
     static_assert(std::size(names)==unsigned(Sound::count));
     for (unsigned i=0;i<samples_.size();++i) samples_[i]=load(assets/(std::string(names[i])+".wav"));
+    const auto com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+    if(FAILED(com) && com!=RPC_E_CHANGED_MODE) return;
+    releaseCom_=SUCCEEDED(com);
     if (FAILED(XAudio2Create(&engine_))) return;
     if (FAILED(engine_->CreateMasteringVoice(&master_))) return;
     master_->SetVolume(.72f);
-    start(Sound::drone,true);
 }
 GameAudio::~GameAudio() {
     for (auto& voice : voices_) if (voice.source) voice.source->DestroyVoice();
     if (master_) master_->DestroyVoice();
     if (engine_) engine_->Release();
+    if (releaseCom_) CoUninitialize();
 }
 void GameAudio::reap() {
     for (auto& voice : voices_) {
@@ -64,9 +68,8 @@ void GameAudio::start(Sound sound, bool loop) {
     buffer.AudioBytes=UINT32(sample.pcm.size());
     buffer.pAudioData=sample.pcm.data();
     buffer.LoopCount=loop ? XAUDIO2_LOOP_INFINITE : 0;
-    free->source->SetVolume(sound==Sound::drone ? .33f : sound==Sound::furnace ? .36f : .8f);
-    if (FAILED(free->source->SubmitSourceBuffer(&buffer))) { free->source->DestroyVoice(); *free={}; return; }
-    free->source->Start();
+    free->source->SetVolume(sound==Sound::drone ? .64f : sound==Sound::furnace ? .36f : .8f);
+    if (FAILED(free->source->SubmitSourceBuffer(&buffer)) || FAILED(free->source->Start())) { free->source->DestroyVoice(); *free={}; return; }
 }
 void GameAudio::play(Sound sound) { if (!paused_) start(sound,false); }
 void GameAudio::hiss(bool active) {
@@ -85,6 +88,15 @@ void GameAudio::furnace(bool active) {
         for (auto& voice : voices_) if (voice.source && voice.sound==Sound::furnace) {
             voice.source->DestroyVoice(); voice={};
         }
+    }
+}
+void GameAudio::nightDrone(bool active) {
+    if(droneActive_==active) return;
+    droneActive_=active;
+    if(active) start(Sound::drone,true);
+    else for(auto& voice:voices_) if(voice.source && voice.sound==Sound::drone) {
+        voice.source->DestroyVoice();
+        voice={};
     }
 }
 void GameAudio::pause(bool paused) {

@@ -20,6 +20,7 @@ public:
     void play(Sound sound);
     void furnace(bool active);
     void hiss(bool active);
+    void nightDrone(bool active);
     void pause(bool paused);
 
 private:
@@ -36,8 +37,8 @@ private:
     IXAudio2MasteringVoice* master_ = nullptr;
     std::array<Sample, unsigned(Sound::count)> samples_;
     std::array<Voice, 14> voices_{};
-    bool furnaceActive_ = false, hissActive_=false;
-    bool paused_ = false;
+    bool furnaceActive_ = false, hissActive_=false, droneActive_=false;
+    bool paused_ = false, releaseCom_=false;
     static Sample load(const std::filesystem::path& path);
     void start(Sound sound, bool loop);
     void reap();

@@ -503,6 +503,7 @@ void drawDrops(const DropField& drops, Vec3 eye, int referenceX, int referenceZ,
 }
 
 SceneRenderer::~SceneRenderer() {
+    if(glitchTexture_) glDeleteTextures(1,&glitchTexture_);
     release(mesh_);
     for (const auto& [key, mesh] : meshes_) release(mesh);
     glDeleteTextures(GLsizei(entityTextures_.size()),entityTextures_.data());

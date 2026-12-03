@@ -30,6 +30,7 @@ public:
     void loadEntityTextures(const std::filesystem::path& directory);
     void rebuild(const World& world);
     void resetWorld();
+    void drawGlitch(int width,int height,double seconds);
     void update(const World& world, Vec3 eye, std::unordered_set<ChunkKey, ChunkHash> dirty);
     void draw(Vec3 eye, float yaw, float pitch, int width, int height, unsigned font,
               const char* overlay, const char* status, bool detailed, bool flashlight, const Inventory& inventory, float health,
@@ -53,6 +54,8 @@ private:
     void drawMeshes(Vec3 eye, int referenceX, int referenceZ, int pass, int radius) const;
     unsigned textures_[int(Material::count)]{};
     std::array<unsigned,3> entityTextures_{};
+    unsigned glitchTexture_=0;
+    int glitchWidth_=0,glitchHeight_=0;
 };
 
 bool saveFrame(const std::filesystem::path& path, int width, int height);

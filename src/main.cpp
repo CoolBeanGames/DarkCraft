@@ -221,7 +221,7 @@ struct Input {
     PausePage pause = PausePage::closed;
     std::optional<POINT> pauseClick;
     GraphicsOptions graphics{DARKCRAFT_BOUNCES + 1, 0};
-    bool realmToggle=false, fullscreenToggle=false;
+    bool realmToggle=false, fullscreenToggle=false, glitch=false;
     bool rightHeld=false, bowRelease=false, forcePlace=false, digRelease=false;
     bool dayTest = false, dead = false, respawnPressed = false, flyToggle = false, creativeToggle=false;
     int catalogPage=0;
@@ -583,6 +583,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         input.controllerGlyphs=false;
         input.recipeBrowser=false;
         if (lparam & (1L << 30)) return 0;
+        if(wparam==VK_F9) {input.glitch=!input.glitch;return 0;}
         if (input.dead) {
             if (wparam == VK_RETURN) input.respawnPressed = true;
             return 0;
@@ -2270,6 +2271,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             input.daySeconds=std::fmod(input.daySeconds+std::clamp(double(elapsed),0.,1.),dayDuration+nightDuration);
         const float daylight=dimension==Dimension::overworld && input.dayTest
             ? daylightAt(input.daySeconds) : 0.f;
+        if(gameAudio) gameAudio->nightDrone(world.outdoors() && dimension==Dimension::overworld && daylight==0.f && !input.dead);
         if (!benchmark || frame >= 60) {
             frameMs += (elapsed * 1000.f - frameMs) * .07f;
             if (frameMs > 0) fps = 1000.f / frameMs;
@@ -2766,11 +2768,23 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
             effects.crackedMaterial=player.mining->material;
             effects.crackStage=std::clamp(int(4*player.mining->damage/block(effects.crackedMaterial).maxHealth),0,3);
         }
+        const bool glitchCapture=benchmark && !interior && frame==819;
         renderer.draw(player.eye(), player.yaw, player.pitch, width, height, window.font,
                       title, notice.empty() ? diagnostics : notice.c_str(), input.detailed, input.flashlight && daylight == 0 && !dayCapture && !distantCapture, player.inventory, player.health,
-                      player.drops, std::fmod(std::chrono::duration<float>(now - started).count(), 72.f), input.inventoryOpen, cursor.x, cursor.y, input.graphics, input.pause, (dayCapture || systemsCapture || effectsCapture || underwaterCapture || deathCapture) ? 1.f : daylight, input.dayTest, side, player.swing / .26f, dimension==Dimension::sorrow?std::nullopt:player.combat.enemy, player.combat.hitFlash > 0, input.dead,
+                      player.drops, std::fmod(std::chrono::duration<float>(now - started).count(), 72.f), input.inventoryOpen, cursor.x, cursor.y, input.graphics, input.pause, (dayCapture || systemsCapture || effectsCapture || underwaterCapture || deathCapture || glitchCapture) ? 1.f : daylight, input.dayTest, side, player.swing / .26f, dimension==Dimension::sorrow?std::nullopt:player.combat.enemy, player.combat.hitFlash > 0, input.dead,
                       player.livestock.animals, player.bowCharge,player.sleeping,effects);
 
+        if(glitchCapture) {
+            captureFailed|=!saveFrame(output/"glitch-off.png",width,height);
+            SendMessageW(window.handle,WM_KEYDOWN,VK_F9,0);
+            if(!input.glitch) throw std::runtime_error("F9 did not enable glitch mode.");
+        }
+        if(input.glitch) renderer.drawGlitch(width,height,glitchCapture?3.38:std::chrono::duration<double>(now-started).count());
+        if(glitchCapture) {
+            captureFailed|=!saveFrame(output/"glitch-on.png",width,height);
+            SendMessageW(window.handle,WM_KEYDOWN,VK_F9,0);
+            if(input.glitch) throw std::runtime_error("F9 did not disable glitch mode.");
+        }
         if(benchmark && frame==818) captureFailed|=!saveFrame(output/"controller-glyphs.png",width,height);
         if(systemsCapture) {
             captureFailed |= !saveFrame(output/"world-systems.png",width,height);
