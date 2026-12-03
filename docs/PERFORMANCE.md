@@ -36,3 +36,5 @@ F1 follow-up Release 0c79585 measured 584 FPS and 1.69 / 2.08 / 2.38 ms desktop 
 Sorrow playtest Release measured 702 FPS and 1.41 / 1.58 / 1.74 ms p50 / p95 / p99 in a fresh warmed 1080p Overworld run with Nice lighting, seed 7241, 64 resident columns and 109 MiB. The archive measured 1114 FPS and 0.84 / 1.19 / 1.38 ms with 99 MiB. The portal transitions and screenshot fixtures ran after timing. The Acer and the reported Fancy-lighting cave remain unmeasured.
 
 Controller and husbandry preview 3f44820 measured 560 FPS and 1.78 / 2.28 / 2.52 ms p50 / p95 / p99 in the warmed desktop 1080p Overworld with Nice lighting, seed 7241, 64 resident columns and 108 MiB. The Archive measured 1113 FPS and 0.86 / 1.20 / 1.31 ms with 99 MiB. Laptop performance and live controller pacing remain unmeasured.
+
+Night ambience and F9 build eddf0b1 measured 693 FPS and 1.42 / 1.66 / 1.78 ms p50 / p95 / p99 in the warmed 1080p desktop Overworld at Nice lighting with seed 7241, 64 resident columns, and 108 MiB. The archive measured 1142 FPS and 0.84 / 1.17 / 1.41 ms with 99 MiB. The glitch capture ran outside the timed interval. Laptop performance remains unmeasured.

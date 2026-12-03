@@ -142,3 +142,9 @@ The Overworld F3 cycle has 600 seconds of day and 300 seconds of night. Sleeping
 Livestock has a bounded active roster with passive spawns and managed animals. Wheat primes matching adult pairs, advances juvenile growth, and leaves a post-breeding cooldown. Managed animals persist in player checkpoint v6 per realm. Shears and milk buckets use appended item IDs. Sheep regrow wool after 60 seconds, and juvenile growth takes 300 seconds before feeding bonuses.
 
 Fences and closed gates occupy one build voxel with 1.55-block collision shared by players and mobs. Open gates leave a passable cell. Fences and gates do not hide adjacent terrain faces. The portal renderer emits only the two faces aligned with the portal plane and skips each cell's side walls.
+
+## Night ambience and F9 glitch pass
+
+The Overworld toggles the existing drone voice when actual darkness changes. Default perpetual night and the nighttime portion of the F3 cycle use the same loop. Daylight, death and other realms release the voice, and the pause menu pauses the audio engine. GameAudio initializes and balances COM on the owning thread before creating XAudio2 voices.
+
+F9 toggles a session-local effect. src/glitch.cpp owns the framebuffer copy, rolling scanlines, horizontal tears, per-channel offsets, and color interference. The pass runs after rendering the game and HUD, before evidence capture or presentation. It reuses its OpenGL texture and skips the copy and draw work while disabled.

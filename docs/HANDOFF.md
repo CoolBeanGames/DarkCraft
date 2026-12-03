@@ -17,3 +17,7 @@ Sorrow Playtest v0.2 is published from d17929c and its original build remains in
 The new local build is out/husbandry-preview/Release/DarkCraft.exe. The Windows release and previous controller build remain available. The controller recipe book includes nine starter recipes for 2 × 2 and 3 × 3 crafting. Use RB to open it, the D-pad to browse, A to fill the grid, and Y to craft into storage.
 
 The new build can read old player checkpoints and writes v6 after saving. Use a copy of any world you still plan to open in an older executable. Managed livestock save and restore with the world. The stable content catalog was regenerated for fence gates, shears and milk buckets.
+
+## Night audio and F9 preview
+
+The newest test executable is out/glitch-preview/Release/DarkCraft.exe. F9 toggles the whole-screen effect. The existing ambient drone loops in the dark Overworld and goes silent in daylight. The source voice was verified through a full loop and restart on the development desktop. Capture and timing evidence are in dev/reports/glitch-preview/REPORT.md.
