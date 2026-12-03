@@ -25,3 +25,5 @@ The newest test executable is out/glitch-preview/Release/DarkCraft.exe. F9 toggl
 ## Mob creator handoff and stronger F9 effect
 
 The separate editor agent can start with docs/MOB_CREATOR_AGENT_PROMPT.md. The current Windows test executable remains at out/glitch-preview/Release/DarkCraft.exe and now includes the stronger F9 effect. Evidence is in dev/reports/glitch-extreme/REPORT.md.
+
+F9 now includes a static loop. The updated build is in out/glitch-preview/Release. See dev/reports/glitch-static/REPORT.md. The block-builder agent handoff is in docs/BLOCK_BUILDER_AGENT_PROMPT.md.

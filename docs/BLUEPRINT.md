@@ -150,3 +150,5 @@ The Overworld toggles the existing drone voice when actual darkness changes. Def
 F9 toggles a session-local effect. src/glitch.cpp owns the framebuffer copy, rolling scanlines, horizontal tears, per-channel offsets, and color interference. The pass runs after rendering the game and HUD, before evidence capture or presentation. It reuses its OpenGL texture and skips the copy and draw work while disabled.
 
 F9 hard bursts now move wider bands, copy displaced tiles from elsewhere in the same frame, and add larger channel offsets and dropouts. The external mob editor handoff is in docs/MOB_CREATOR_AGENT_PROMPT.md. It defines authoring and runtime export conventions for textured parts, sockets, grounded gaits and catalog IDs without changing the current mob renderer.
+
+The F9 toggle also controls a separate XAudio2 loop using assets/audio/glitch-static.wav. The loop mixes quiet noise and short bursts and is released when F9 turns the effect off. It is independent of the night drone. The standalone static block editor handoff is in docs/BLOCK_BUILDER_AGENT_PROMPT.md and uses the existing prefab builder as a starting point.
