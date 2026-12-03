@@ -1,0 +1,452 @@
+{
+  "format": "darkcraft-block",
+  "version": 1,
+  "key": "rotated-shelf",
+  "name": "Rotated shelf",
+  "basis": {
+    "units": "block",
+    "right": "+X",
+    "up": "+Y",
+    "front": "-Z"
+  },
+  "anchor": [
+    0,
+    0,
+    0
+  ],
+  "size": [
+    1,
+    1,
+    1
+  ],
+  "parts": [
+    {
+      "id": "base",
+      "name": "Foot",
+      "dimensions": [
+        0.64,
+        0.14,
+        0.56
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0.07,
+        0
+      ],
+      "orientation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "faces": [
+        {
+          "id": "base.front",
+          "side": "front",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              0,
+              0,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "base.top",
+          "side": "top",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              32,
+              0,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "base.back",
+          "side": "back",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              64,
+              0,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "base.bottom",
+          "side": "bottom",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              0,
+              32,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "base.left",
+          "side": "left",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              32,
+              32,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "base.right",
+          "side": "right",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              64,
+              32,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "upright",
+      "name": "Upright",
+      "dimensions": [
+        0.16,
+        0.42,
+        0.16
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0.35,
+        0
+      ],
+      "orientation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "faces": [
+        {
+          "id": "upright.front",
+          "side": "front",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              0,
+              0,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "upright.top",
+          "side": "top",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              32,
+              0,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "upright.back",
+          "side": "back",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              64,
+              0,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "upright.bottom",
+          "side": "bottom",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              0,
+              32,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "upright.left",
+          "side": "left",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              32,
+              32,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "upright.right",
+          "side": "right",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              64,
+              32,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "deck",
+      "name": "Raised shelf",
+      "dimensions": [
+        0.54,
+        0.1,
+        0.42
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0.61,
+        0
+      ],
+      "orientation": [
+        0,
+        0.1908089953765448,
+        0,
+        0.981627183447664
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "faces": [
+        {
+          "id": "deck.front",
+          "side": "front",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              0,
+              0,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": [
+            "trim:edge",
+            "Decorative / 手作り"
+          ]
+        },
+        {
+          "id": "deck.top",
+          "side": "top",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              32,
+              0,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "deck.back",
+          "side": "back",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              64,
+              0,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "deck.bottom",
+          "side": "bottom",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              0,
+              32,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "deck.left",
+          "side": "left",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              32,
+              32,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "deck.right",
+          "side": "right",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              64,
+              32,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        }
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "id": "atlas",
+      "path": "textures/atlas.png"
+    }
+  ],
+  "authoredBounds": [
+    -0.5,
+    0,
+    -0.5,
+    0.5,
+    1,
+    0.5
+  ],
+  "visualBounds": [
+    -0.3290070253503741,
+    0,
+    -0.2958523896813216,
+    0.3290070253503741,
+    0.66,
+    0.2958523896813216
+  ],
+  "ports": []
+}

@@ -1,0 +1,266 @@
+{
+  "format": "darkcraft-block",
+  "version": 1,
+  "key": "port-machine",
+  "name": "Port machine",
+  "basis": {
+    "units": "block",
+    "right": "+X",
+    "up": "+Y",
+    "front": "-Z"
+  },
+  "anchor": [
+    0,
+    0,
+    0
+  ],
+  "size": [
+    1,
+    1,
+    1
+  ],
+  "parts": [
+    {
+      "id": "housing",
+      "name": "Housing",
+      "dimensions": [
+        1,
+        1,
+        1
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        0.5,
+        0
+      ],
+      "orientation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "faces": [
+        {
+          "id": "housing.front",
+          "side": "front",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              0,
+              0,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "housing.top",
+          "side": "top",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              32,
+              0,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": [
+            "port:input",
+            "connect:pipe"
+          ],
+          "port": {
+            "id": "port.housing.top",
+            "name": "input"
+          }
+        },
+        {
+          "id": "housing.back",
+          "side": "back",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              64,
+              0,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": [
+            "port:fuel",
+            "connect:pipe"
+          ],
+          "port": {
+            "id": "port.housing.back",
+            "name": "fuel"
+          }
+        },
+        {
+          "id": "housing.bottom",
+          "side": "bottom",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              0,
+              32,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": [
+            "port:output",
+            "connect:pipe"
+          ],
+          "port": {
+            "id": "port.housing.bottom",
+            "name": "output"
+          }
+        },
+        {
+          "id": "housing.left",
+          "side": "left",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              32,
+              32,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        },
+        {
+          "id": "housing.right",
+          "side": "right",
+          "material": {
+            "texture": "atlas",
+            "rect": [
+              64,
+              32,
+              32,
+              32
+            ],
+            "rotation": 0,
+            "flipU": false,
+            "flipV": false
+          },
+          "tags": []
+        }
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "id": "atlas",
+      "path": "textures/atlas.png"
+    }
+  ],
+  "authoredBounds": [
+    -0.5,
+    0,
+    -0.5,
+    0.5,
+    1,
+    0.5
+  ],
+  "visualBounds": [
+    -0.5,
+    0,
+    -0.5,
+    0.5,
+    1,
+    0.5
+  ],
+  "ports": [
+    {
+      "id": "port.housing.top",
+      "name": "input",
+      "part": "housing",
+      "face": "housing.top",
+      "tags": [
+        "port:input",
+        "connect:pipe"
+      ],
+      "center": [
+        0,
+        1,
+        0
+      ],
+      "normal": [
+        0,
+        1,
+        0
+      ],
+      "blockSide": "top"
+    },
+    {
+      "id": "port.housing.back",
+      "name": "fuel",
+      "part": "housing",
+      "face": "housing.back",
+      "tags": [
+        "port:fuel",
+        "connect:pipe"
+      ],
+      "center": [
+        0,
+        0.5,
+        0.5
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "blockSide": "back"
+    },
+    {
+      "id": "port.housing.bottom",
+      "name": "output",
+      "part": "housing",
+      "face": "housing.bottom",
+      "tags": [
+        "port:output",
+        "connect:pipe"
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "normal": [
+        0,
+        -1,
+        0
+      ],
+      "blockSide": "bottom"
+    }
+  ]
+}
