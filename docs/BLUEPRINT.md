@@ -148,3 +148,5 @@ Fences and closed gates occupy one build voxel with 1.55-block collision shared 
 The Overworld toggles the existing drone voice when actual darkness changes. Default perpetual night and the nighttime portion of the F3 cycle use the same loop. Daylight, death and other realms release the voice, and the pause menu pauses the audio engine. GameAudio initializes and balances COM on the owning thread before creating XAudio2 voices.
 
 F9 toggles a session-local effect. src/glitch.cpp owns the framebuffer copy, rolling scanlines, horizontal tears, per-channel offsets, and color interference. The pass runs after rendering the game and HUD, before evidence capture or presentation. It reuses its OpenGL texture and skips the copy and draw work while disabled.
+
+F9 hard bursts now move wider bands, copy displaced tiles from elsewhere in the same frame, and add larger channel offsets and dropouts. The external mob editor handoff is in docs/MOB_CREATOR_AGENT_PROMPT.md. It defines authoring and runtime export conventions for textured parts, sockets, grounded gaits and catalog IDs without changing the current mob renderer.

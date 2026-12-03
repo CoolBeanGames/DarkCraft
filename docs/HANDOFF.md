@@ -21,3 +21,7 @@ The new build can read old player checkpoints and writes v6 after saving. Use a 
 ## Night audio and F9 preview
 
 The newest test executable is out/glitch-preview/Release/DarkCraft.exe. F9 toggles the whole-screen effect. The existing ambient drone loops in the dark Overworld and goes silent in daylight. The source voice was verified through a full loop and restart on the development desktop. Capture and timing evidence are in dev/reports/glitch-preview/REPORT.md.
+
+## Mob creator handoff and stronger F9 effect
+
+The separate editor agent can start with docs/MOB_CREATOR_AGENT_PROMPT.md. The current Windows test executable remains at out/glitch-preview/Release/DarkCraft.exe and now includes the stronger F9 effect. Evidence is in dev/reports/glitch-extreme/REPORT.md.
