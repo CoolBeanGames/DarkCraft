@@ -12,7 +12,7 @@ From a terminal at the repository root:
 python tools/prefab-builder/serve.py --open
 ```
 
-The default address is `http://127.0.0.1:8765`. Use `--port 8766 --open` if the default port is occupied. The server binds to loopback. Keep the tool in the repository layout so it can find `assets/catalog/catalog.json` and its relative PNGs. Python, the browser, and the checked-in assets suffice to run it.
+The editor tries `http://127.0.0.1:8765` and automatically picks an available port if Windows rejects that address. The launcher prints the actual URL and keeps startup errors visible. The server binds to loopback. Keep the tool in the repository layout so it can find `assets/catalog/catalog.json` and its relative PNGs. Python, the browser, and the checked-in assets suffice to run it.
 
 ## Build and assemble
 

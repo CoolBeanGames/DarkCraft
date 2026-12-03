@@ -4,6 +4,8 @@ December 2, 2026. The editor branch builds on `9411a33` from `origin/codex/first
 
 ## Verified
 
+- Windows launcher follow-up. Reproduced `WinError 10013` when binding the fixed port 8765. Ran the repaired `launch.cmd`, observed it open the default browser and load the catalog on fallback port 58929, then ran all nine automated checks against that same server. The regenerated 1080p evidence measured 10.7 ms p99 for orbit plus readback and 76.9 ms p99 for full mesh builds plus uploads.
+
 - Eight model tests passed. They cover catalog PNG dimensions, a full cube and shared-face culling, timber panel and UV orientation, stairs, fence connections, glass and liquid, signed coordinates with stable IDs, transactional snapping, and voxel picking.
 - Headless Chrome drove palette search, placement, erasing, undo, chest allow and deny selection, opposing socket snap, export, re-open, orbit, pan, zoom, and F1. It checked that both annotated and note-free captures persist with unique IDs and that annotations preserve the original PNG. The server module compiled with Python.
 - Reviewed [cabin viewport](dev/evidence/editor.png) and [F1 annotation preview](dev/evidence/f1-preview.png). These are local 1440 × 900 Chromium captures with the checked-in catalog and the built-in Wayfarer cabin.

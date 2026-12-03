@@ -163,12 +163,26 @@ class EditorHandler(BaseHTTPRequestHandler):
             self.respond(b'{"error":"Could not write the prefab editor F1 report."}', "application/json", 500)
 
 
+def open_server(port):
+    try:
+        return ThreadingHTTPServer(("127.0.0.1", 8765 if port is None else port), EditorHandler)
+    except OSError as error:
+        if port is not None:
+            raise
+        print(f"Default port 8765 is unavailable ({error}). Trying an available port.", flush=True)
+        return ThreadingHTTPServer(("127.0.0.1", 0), EditorHandler)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", default=8765, type=int)
+    parser.add_argument("--port", type=int, help="choose a specific port, or 0 for an available port")
     parser.add_argument("--open", action="store_true", help="open the editor in the default browser")
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), EditorHandler) as server:
+    try:
+        server = open_server(args.port)
+    except OSError as error:
+        parser.exit(1, f"Could not start the local prefab editor: {error}\n")
+    with server:
         server.build = build_revision()
         url = f"http://127.0.0.1:{server.server_port}"
         print(f"DarkCraft Prefab Builder at {url}", flush=True)
