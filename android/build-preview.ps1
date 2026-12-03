@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$SdkRoot,
     [Parameter(Mandatory)][string]$JavaHome,
-    [string]$OutputDirectory = 'out/android-parity-apk'
+    [string]$OutputDirectory = 'out/android-parity-apk',
+    [string]$SigningKey
 )
 
 $ErrorActionPreference='Stop'
@@ -39,15 +40,15 @@ $unsigned=Join-Path $out 'unsigned.apk'
 $aligned=Join-Path $out 'aligned.apk'
 $signed=Join-Path $out 'DarkCraft-Android-Preview.apk'
 Invoke-Checked $aapt @('link','-o',$unsigned,'-I',$platform,'--manifest',(Join-Path $repo 'android/AndroidManifest.xml'),
-    '-A',(Join-Path $repo 'assets'))
+    '-A',(Join-Path $repo 'assets'),'-0','wav')
 $javaOut=(New-Item -ItemType Directory -Force (Join-Path $out 'java')).FullName
-$javaSource=Join-Path $repo 'android/src/com/coolbeangames/darkcraft/WorldPickerActivity.java'
-Invoke-Checked $javac @('--release','8','-encoding','UTF-8','-cp',$platform,'-d',$javaOut,$javaSource)
-$javaClass=Join-Path $javaOut 'com/coolbeangames/darkcraft/WorldPickerActivity.class'
+$javaSources=@(Get-ChildItem -LiteralPath (Join-Path $repo 'android/src/com/coolbeangames/darkcraft') -Filter *.java | Select-Object -ExpandProperty FullName)
+Invoke-Checked $javac (@('--release','8','-encoding','UTF-8','-cp',$platform,'-d',$javaOut)+$javaSources)
+$javaClasses=@(Get-ChildItem -LiteralPath $javaOut -Recurse -Filter *.class | Select-Object -ExpandProperty FullName)
 $previousJava=$env:JAVA_HOME
 try {
     $env:JAVA_HOME=$java
-    Invoke-Checked $d8 @('--min-api','26','--lib',$platform,'--output',$javaOut,$javaClass)
+    Invoke-Checked $d8 (@('--min-api','26','--lib',$platform,'--output',$javaOut)+$javaClasses)
 } finally {$env:JAVA_HOME=$previousJava}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::Open($unsigned,[IO.Compression.ZipArchiveMode]::Update)
@@ -60,7 +61,7 @@ try {
     }
 } finally {$zip.Dispose()}
 Invoke-Checked $zipalign @('-f','4',$unsigned,$aligned)
-$key=Join-Path $out 'preview-signing.p12'
+$key=if($SigningKey){(Resolve-Path $SigningKey).Path}else{Join-Path $out 'preview-signing.p12'}
 if(!(Test-Path -LiteralPath $key)) {
     Invoke-Checked $keytool @('-genkeypair','-keystore',$key,'-storepass','android','-keypass','android',
         '-alias','darkcraft-preview','-keyalg','RSA','-keysize','2048','-validity','10000','-dname','CN=DarkCraft Preview')

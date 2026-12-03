@@ -1,10 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.coolbeangames.darkcraft" android:versionCode="1" android:versionName="0.1-android-preview">
+    package="com.coolbeangames.darkcraft" android:versionCode="2" android:versionName="0.2-android-preview">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-feature android:glEsVersion="0x00010001" android:required="true" />
     <application android:label="DarkCraft Android Preview" android:allowBackup="false"
         android:extractNativeLibs="true">
-        <activity android:name="android.app.NativeActivity" android:exported="false"
+        <activity android:name=".DarkCraftActivity" android:exported="false"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden|navigation">
             <meta-data android:name="android.app.lib_name" android:value="darkcraft" />

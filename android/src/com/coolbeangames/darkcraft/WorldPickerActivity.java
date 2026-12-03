@@ -134,7 +134,7 @@ public final class WorldPickerActivity extends Activity {
     }
 
     private void open(File folder, int seed) {
-        Intent intent = new Intent(this, android.app.NativeActivity.class);
+        Intent intent = new Intent(this, DarkCraftActivity.class);
         intent.putExtra("world", folder.getName());
         intent.putExtra("seed", seed);
         startActivity(intent);
