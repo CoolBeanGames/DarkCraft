@@ -1,4 +1,5 @@
 #include "portals.hpp"
+#include "player.hpp"
 #include "creative.hpp"
 #include "title.hpp"
 #include <windows.h>
@@ -36,7 +37,7 @@ using namespace darkcraft;
 using Clock = std::chrono::steady_clock;
 constexpr float radians = std::numbers::pi_v<float> / 180.f;
 constexpr float miningReach = 9.f, placementReach = 6.f;
-constexpr float step = 1.f / 120.f;
+constexpr float step=playerStep;
 constexpr double dayDuration=600., nightDuration=300.;
 float daylightAt(double seconds) {
     return float(std::clamp((dayDuration-seconds)/20.,0.,1.));
@@ -67,137 +68,9 @@ std::filesystem::path gameAssets() {
     return std::filesystem::path(path).parent_path()/"assets";
 }
 
-struct MiningProgress {
-    Cell target;
-    Material material;
-    Item item;
-    float damage=0;
-};
-
-struct Projectile {
-    Vec3 position, velocity, direction;
-    float life=0;
-    bool hostile=false,embedded=false;
-};
-struct Player {
-    Vec3 feet{20.5f, 1.f, 7.5f};
-    float yaw = 0, pitch = 0, verticalSpeed = 0;
-    float health = 100;
-    Inventory inventory;
-    std::unordered_map<Item,std::uint64_t> overflow;
-    std::optional<MiningProgress> mining;
-    DropField drops;
-    StationBook stations;
-    StationMenu station;
-    float swing = 0;
-    double fallPeak = 0;
-    bool airborne = false;
-    Combat combat;
-    Combat skeleton{Hostile::skeleton},griefer{Hostile::griefer};
-    std::vector<Projectile> arrows;
-    Livestock livestock;
-    std::uint32_t lootRoll=347195u;
-    bool sleeping=false;
-    float bowCharge=0, swingCooldown=0;
-    std::vector<std::pair<Cell,float>> litTnt;
-
-    Vec3 knockback{};
-    bool flying = false, creative=false, deathSpilled = false;
-    std::optional<Vec3> bedSpawn;
-
-    void setCreative(bool active) {
-        if(inventory.infiniteCursor) {
-            inventory.carried={};
-            inventory.infiniteCursor=false;
-        }
-        creative=active;
-        flying=false;
-        airborne=false;
-        verticalSpeed=0;
-        knockback={};
-        if(active) health=100;
-        else for(int i=0;i<Hotbar::slots;++i)
-            if(inventory.at(i).count) inventory.restore(i,creativeStack(inventory.at(i).item));
-    }
-    void wearTool() {
-        if(!creative && inventory.hotbar.damageTool()) play(Sound::toolBreak);
-    }
-
-    Vec3 direction() const {
-        return {std::sin(yaw * radians) * std::cos(pitch * radians), std::sin(pitch * radians),
-                std::cos(yaw * radians) * std::cos(pitch * radians)};
-    }
-    Vec3 eye() const { return feet + Vec3{0, sleeping ? .75 : 1.62, 0}; }
-
-    void move(const World& world, float forward, float sideways, bool jump, bool sprint = false, bool autoJump = false, bool descend = false) {
-        const float length = std::max(1.f, std::hypot(forward, sideways));
-        const float speed = (sprint ? 7.2f : 4.7f) * step / length;
-        const float s = std::sin(yaw * radians);
-        const float c = std::cos(yaw * radians);
-        for (Vec3 delta : {Vec3{(s * forward - c * sideways) * speed + knockback.x*step, 0, 0},
-                           Vec3{0, 0, (c * forward + s * sideways) * speed + knockback.z*step}}) {
-            if (!world.overlaps(feet + delta)) feet = feet + delta;
-            else if (world.overlaps(feet + Vec3{0,-.06,0})) {
-                const auto target = feet + delta;
-                const auto material = world.get({int(std::floor(target.x + 9*delta.x)),int(std::floor(target.y+.1)),
-                                                 int(std::floor(target.z + 9*delta.z))});
-                if (stairs(material) && !world.overlaps(target+Vec3{0,.51,0})) feet = target+Vec3{0,.51,0};
-                else if (autoJump && (forward || sideways) &&
-                    !world.overlaps(feet + delta * 10.f + Vec3{0,1.02,0})) jump = true;
-            }
-        }
-        knockback = knockback * .92f;
-        if (creative && flying) {
-            const auto next = feet + Vec3{0,(int(jump)-int(descend))*5.1*step,0};
-            if (!world.overlaps(next)) feet = next;
-            airborne = false;
-            verticalSpeed = 0;
-            return;
-        }
-        const Cell occupied{int(std::floor(feet.x)),int(std::floor(feet.y+.12)),int(std::floor(feet.z))};
-        const bool climbing = world.get(occupied) == Material::ladder;
-        const bool swimming = world.waterAt(feet + Vec3{0,.025,0});
-        if (swimming) {
-            const float speed = jump ? 3.4f : -1.1f;
-            verticalSpeed = std::clamp(verticalSpeed, -1.1f, 3.4f);
-            verticalSpeed += std::clamp(speed - verticalSpeed, -8.f * step, 8.f * step);
-            airborne = false;
-        } else if (climbing) {
-            verticalSpeed = (jump || forward > 0) ? 3.6f : (forward < 0 ? -2.f : 0.f);
-            airborne = false;
-        } else {
-            if (jump && world.overlaps(feet + Vec3{0, -.06f, 0})) verticalSpeed = 7.f;
-            verticalSpeed = std::max(-18.f, verticalSpeed - 17.f * step);
-        }
-        const auto next = feet + Vec3{0, verticalSpeed * step, 0};
-        if (world.overlaps(next)) {
-            if (verticalSpeed < 0 && airborne) {
-                double freeY = feet.y, blockedY = next.y;
-                for (int i=0;i<7;++i) {
-                    const double y = (freeY + blockedY) * .5;
-                    if (world.overlaps({feet.x,y,feet.z})) blockedY = y;
-                    else freeY = y;
-                }
-                feet.y = freeY;
-                if (!creative && !world.waterAt(feet + Vec3{0,.025,0}))
-                    health = std::max(0.f, health - fallDamage(fallPeak - feet.y));
-                airborne = false;
-            }
-            verticalSpeed = 0;
-        } else {
-            if (world.waterAt(next + Vec3{0,.025,0})) {
-                airborne = false;
-                verticalSpeed = std::max(verticalSpeed, -1.1f);
-            } else if (!climbing && !swimming) {
-                fallPeak = airborne ? std::max(fallPeak, next.y) : std::max(feet.y, next.y);
-                airborne = true;
-            }
-            feet = next;
-        }
-        const auto submerged=world.get({int(std::floor(feet.x)),int(std::floor(feet.y+.25)),int(std::floor(feet.z))});
-        if(!creative) health=std::max(0.f,health-std::max(world.groundDamage(feet),lava(submerged) ? 38.f : submerged == Material::fire ? 12.f : 0.f)*step);
-    }
-};
+void wearTool(Player& player) {
+    if(player.wearTool()) play(Sound::toolBreak);
+}
 
 struct MenuClick { MenuButton button; int x, y; };
 
@@ -841,7 +714,7 @@ bool interact(World& world, SceneRenderer& renderer, Player& player, HWND window
         using Use=Livestock::Use;
         switch(player.livestock.use(world,player.eye(),player.direction(),placementReach,heldItem,player.drops)) {
         case Use::fed: if(!player.creative) player.inventory.hotbar.consume();return true;
-        case Use::sheared: player.wearTool();return true;
+        case Use::sheared: wearTool(player);return true;
         case Use::milked:
             if(player.creative) {
                 auto milk=Stack{Item::milkBucket,1};
@@ -869,20 +742,20 @@ bool interact(World& world, SceneRenderer& renderer, Player& player, HWND window
     const auto consume=[&] { if(!player.creative) player.inventory.hotbar.consume(); };
     const auto rebuild=[&] { if(!world.outdoors()) renderer.rebuild(world); };
     if(held==Item::lighter) {
-        if(ignitePortal(world,cell) || ignitePortal(world,hit->adjacent)) {player.wearTool();rebuild();return true;}
+        if(ignitePortal(world,cell) || ignitePortal(world,hit->adjacent)) {wearTool(player);rebuild();return true;}
         if(kind!=Material::tnt && world.igniteFire(hit->adjacent)) {
-            player.wearTool();rebuild();return true;
+            wearTool(player);rebuild();return true;
         }
     }
     if(kind==Material::tnt && (held==Item::lighter || torch(materialOf(held)))) {
         if(player.litTnt.size()<128 && std::ranges::none_of(player.litTnt,[&](const auto& entry){return entry.first==cell;}))
-            {player.litTnt.emplace_back(cell,1.75f);if(held==Item::lighter) player.wearTool();}
+            {player.litTnt.emplace_back(cell,1.75f);if(held==Item::lighter) wearTool(player);}
         return true;
     }
     if(itemTool(held)==Tool::hoe && (kind==Material::soil || kind==Material::grass) &&
        (world.get({cell.x,cell.y+1,cell.z})==Material::air || world.get({cell.x,cell.y+1,cell.z})==Material::wildGrass)) {
         if(world.get({cell.x,cell.y+1,cell.z})==Material::wildGrass) world.set({cell.x,cell.y+1,cell.z},Material::air);
-        world.set(cell,Material::tilledSoil);player.wearTool();rebuild();return true;
+        world.set(cell,Material::tilledSoil);wearTool(player);rebuild();return true;
     }
     if(held==Item::seeds && (farmSoil(kind) || kind==Material::soil || kind==Material::grass) &&
        hit->adjacent==Cell{cell.x,cell.y+1,cell.z} && world.get(hit->adjacent)==Material::air) {
@@ -1016,7 +889,7 @@ void edit(World& world, SceneRenderer& renderer, Player& player, bool dig, std::
         if (player.mining->damage>=required && world.set(hit->block,Material::air)) {
             player.mining.reset();
             if(target==Material::obsidian) collapsePortal(world,hit->block);
-            player.wearTool();
+            wearTool(player);
             const auto c = hit->block;
             if (mate) world.set(*mate,Material::air);
             if (bedPart(target) && player.bedSpawn) {
@@ -1148,187 +1021,12 @@ void saveGraphics() {
     std::filesystem::rename(folder / "graphics.tmp", folder / "graphics.txt");
 }
 
-Stack readStack(std::istream& in, int version,std::unordered_map<Item,std::uint64_t>* overflow=nullptr) {
-    unsigned id = 0;
-    std::uint64_t count = 0;
-    if (!(in >> id >> count) || count > std::numeric_limits<unsigned>::max())
-        throw std::runtime_error("Invalid item record.");
-    unsigned wear=0;
-    if (version>=4 && !(in >> wear)) throw std::runtime_error("Invalid tool wear.");
-    Stack stack{Item(id),unsigned(count),wear};
-    const auto limit=stackLimit(stack.item);
-    if(version<5 && overflow && stack.count>limit && limit>1 && validItem(stack.item)) {
-        (*overflow)[stack.item]+=stack.count-limit;
-        stack.count=limit;
-    }
-    if (!validStack(stack)) throw std::runtime_error("Invalid item stack.");
-    return stack;
+void loadPlayer(const std::filesystem::path& root,Player& player) {
+    if(loadPlayerCheckpoint(root,player,input.flashlight)) input.selected=player.inventory.hotbar.selected();
 }
 
-void loadPlayer(const std::filesystem::path& root, Player& player) {
-    const auto path = root / "player.txt";
-    if (!std::filesystem::exists(path)) return;
-    std::ifstream in(path);
-    in.imbue(std::locale::classic());
-    int version = 0, selected = 0, flashlight = 0;
-    Player saved;
-    if (!(in >> version >> saved.feet.x >> saved.feet.y >> saved.feet.z >>
-          saved.yaw >> saved.pitch >> saved.health >> selected >> flashlight) || (version < 1 || version > 6) ||
-        !std::isfinite(saved.feet.x) || !std::isfinite(saved.feet.y) || !std::isfinite(saved.feet.z) ||
-        !std::isfinite(saved.yaw) || !std::isfinite(saved.pitch) || !std::isfinite(saved.health) ||
-        std::abs(saved.feet.x) >= Overworld::horizontalLimit || std::abs(saved.feet.z) >= Overworld::horizontalLimit ||
-        saved.feet.y < minY || saved.feet.y >= maxY || std::abs(saved.pitch) > 89 ||
-        saved.health < 0 || saved.health > 100 || selected < 0 || selected >= Hotbar::slots ||
-        (flashlight != 0 && flashlight != 1))
-        throw std::runtime_error("Invalid player save.");
-    const int slots = version == 1 ? Hotbar::slots : Inventory::slots;
-    for (int i = 0; i < slots; ++i) {
-        if (!saved.inventory.restore(i, readStack(in, version,&saved.overflow))) throw std::runtime_error("Invalid equipment slot.");
-    }
-    if (version >= 2) {
-        saved.inventory.carried = readStack(in, version,&saved.overflow);
-        std::size_t count = 0;
-        if (!(in >> count) || count > DropField::limit) throw std::runtime_error("Invalid pickup count.");
-        for (std::size_t i = 0; i < count; ++i) {
-            const auto stack = readStack(in, version,&saved.overflow);
-            Vec3 position{};
-            int armed = 0;
-            if (!(in >> position.x >> position.y >> position.z >> armed) ||
-                !std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z) ||
-                std::abs(position.x) >= Overworld::horizontalLimit || std::abs(position.z) >= Overworld::horizontalLimit ||
-                position.y < minY || position.y >= maxY || (armed != 0 && armed != 1) ||
-                (stack.material()!=Material::fire && !saved.drops.spawn(stack, position, armed == 0)))
-                throw std::runtime_error("Invalid world pickup.");
-        }
-    }
-    if (version >= 3) {
-        for (auto& stack : saved.station.personal) stack = readStack(in, version,&saved.overflow);
-        for (auto& stack : saved.station.table) stack = readStack(in, version,&saved.overflow);
-        unsigned count = 0;
-        if (!(in >> count) || count > 100000) throw std::runtime_error("Invalid station count.");
-        for (unsigned i = 0; i < count; ++i) {
-            Cell cell{};
-            int material = 0;
-            if (!(in >> cell.x >> cell.y >> cell.z >> material) ||
-                (material != int(Material::chest) && material != int(Material::furnace) && material!=int(Material::hopper)) ||
-                cell.y < minY || cell.y >= maxY || !saved.stations.try_emplace(cell, StationState{Material(material)}).second)
-                throw std::runtime_error("Invalid station position.");
-            auto& entry = saved.stations.at(cell);
-            if (entry.kind==Material::hopper) {
-                auto& d=entry.direction;
-                if (!(in>>d.x>>d.y>>d.z) || std::abs(d.x)+std::abs(d.y)+std::abs(d.z)>1 )
-                    throw std::runtime_error("Invalid hopper direction.");
-            }
-            if (entry.kind != Material::furnace) {
-                for (auto& stack : entry.chest) stack = readStack(in, version,&saved.overflow);
-            } else {
-                if (!(in >> entry.furnace.progress >> entry.furnace.burn) ||
-                    !std::isfinite(entry.furnace.progress) || !std::isfinite(entry.furnace.burn) ||
-                    entry.furnace.progress < 0 || entry.furnace.progress >= 4 ||
-                    entry.furnace.burn < 0 || entry.furnace.burn > 32)
-                    throw std::runtime_error("Invalid furnace time.");
-                for (auto& stack : entry.furnace.slots) stack = readStack(in, version,&saved.overflow);
-            }
-        }
-    }
-    if (version>=4) {
-        int hasBed=0;
-        if (!(in >> hasBed) || (hasBed!=0 && hasBed!=1)) throw std::runtime_error("Invalid respawn data.");
-        if (hasBed) {
-            Vec3 bed{};
-            if (!(in>>bed.x>>bed.y>>bed.z) || !std::isfinite(bed.x) || !std::isfinite(bed.y) || !std::isfinite(bed.z) ||
-                std::abs(bed.x)>=Overworld::horizontalLimit || std::abs(bed.z)>=Overworld::horizontalLimit ||
-                bed.y<minY || bed.y>maxY) throw std::runtime_error("Invalid bed location.");
-            saved.bedSpawn=bed;
-        }
-    }
-    if(version>=5) {
-        unsigned types=0;
-        if(!(in>>types) || types>255) throw std::runtime_error("Invalid recovered inventory.");
-        for(unsigned i=0;i<types;++i) {
-            unsigned id=0;
-            std::uint64_t amount=0;
-            if(!(in>>id>>amount) || id>255 || !validItem(Item(id)) || !amount ||
-                !saved.overflow.emplace(Item(id),amount).second)
-                throw std::runtime_error("Invalid recovered stack.");
-        }
-    }
-    if(version>=6) {
-        unsigned count=0;
-        if(!(in>>count) || count>Livestock::capacity) throw std::runtime_error("Invalid livestock count.");
-        std::array<bool,Livestock::capacity> seen{};
-        for(unsigned n=0;n<count;++n) {
-            unsigned index=0;
-            Animal animal;
-            Vec3 position;
-            if(!(in>>index>>animal.sheep>>animal.chicken>>position.x>>position.y>>position.z
-                   >>animal.health>>animal.growth>>animal.love>>animal.cooldown>>animal.woolRegrow) ||
-               index>=Livestock::capacity || seen[index] || !std::isfinite(position.x) || !std::isfinite(position.y) ||
-               !std::isfinite(position.z) || std::abs(position.x)>=Overworld::horizontalLimit ||
-               std::abs(position.z)>=Overworld::horizontalLimit || position.y<minY || position.y>=maxY ||
-               !(animal.health>0 && animal.health<=10 && animal.growth>=0 && animal.growth<=300 &&
-                 animal.love>=0 && animal.love<=45 && animal.cooldown>=0 && animal.cooldown<=60 &&
-                 animal.woolRegrow>=0 && animal.woolRegrow<=60))
-                throw std::runtime_error("Invalid saved livestock.");
-            animal.feet=position;animal.managed=true;
-            seen[index]=true;saved.livestock.animals[index]=animal;
-        }
-    }
-    saved.inventory.hotbar.select(selected);
-    player = std::move(saved);
-    input.selected = selected;
-    input.flashlight = flashlight != 0;
-}
-
-void savePlayer(const std::filesystem::path& root, const Player& player) {
-    const auto temporary = root / "player.tmp";
-    std::ofstream out(temporary);
-    out.imbue(std::locale::classic());
-    out.precision(17);
-    out << 6 << ' ' << player.feet.x << ' ' << player.feet.y << ' ' << player.feet.z << ' '
-        << player.yaw << ' ' << player.pitch << ' ' << player.health << ' ' << player.inventory.hotbar.selected()
-        << ' ' << int(input.flashlight) << '\n';
-    auto writeStack = [&](Stack stack) { out << unsigned(stack.item) << ' ' << stack.count << ' ' << stack.wear << '\n'; };
-    for (int i=0;i<Inventory::slots;++i) {
-        const auto stack=player.inventory.at(i);
-        writeStack(player.creative && i<Hotbar::slots && stack.count ? creativeStack(stack.item) : stack);
-    }
-    writeStack(player.inventory.infiniteCursor ? Stack{} : player.inventory.carried);
-    out << player.drops.entries().size() << '\n';
-    for (const auto& drop : player.drops.entries()) {
-        writeStack(drop.stack);
-        out << drop.position.x << ' ' << drop.position.y << ' ' << drop.position.z << ' '
-            << int(drop.pickupReady) << '\n';
-    }
-    for (const auto stack : player.station.personal) writeStack(stack);
-    for (const auto stack : player.station.table) writeStack(stack);
-    out << player.stations.size() << '\n';
-    for (const auto& [cell, station] : player.stations) {
-        out << cell.x << ' ' << cell.y << ' ' << cell.z << ' ' << int(station.kind) << '\n';
-        if (station.kind==Material::hopper)
-            out << station.direction.x << ' ' << station.direction.y << ' ' << station.direction.z << '\n';
-        if (station.kind != Material::furnace) {
-            for (const auto stack : station.chest) writeStack(stack);
-        } else {
-            out << station.furnace.progress << ' ' << station.furnace.burn << '\n';
-            for (const auto stack : station.furnace.slots) writeStack(stack);
-        }
-    }
-    out << int(player.bedSpawn.has_value());
-    if (player.bedSpawn) out << ' ' << player.bedSpawn->x << ' ' << player.bedSpawn->y << ' ' << player.bedSpawn->z;
-    out << '\n';
-    out << player.overflow.size() << '\n';
-    for(const auto& [item,amount]:player.overflow) out << unsigned(item) << ' ' << amount << '\n';
-    out << std::ranges::count_if(player.livestock.animals,[](const Animal& a){return a.managed && a.feet.has_value();}) << '\n';
-    for(std::size_t i=0;i<player.livestock.animals.size();++i) {
-        const auto& a=player.livestock.animals[i];
-        if(!a.managed || !a.feet) continue;
-        out<<i<<' '<<a.sheep<<' '<<a.chicken<<' '<<a.feet->x<<' '<<a.feet->y<<' '<<a.feet->z<<' '
-           <<a.health<<' '<<a.growth<<' '<<a.love<<' '<<a.cooldown<<' '<<a.woolRegrow<<'\n';
-    }
-    out.close();
-    if (!out) throw std::runtime_error("Could not write the player save.");
-    std::filesystem::rename(temporary, root / "player.txt");
+void savePlayer(const std::filesystem::path& root,const Player& player) {
+    savePlayerCheckpoint(root,player,input.flashlight);
 }
 
 void verifyPlayerCheckpoint(const std::filesystem::path& root) {
@@ -1668,7 +1366,7 @@ void verifyCreativeInterface(HWND window,World& world,SceneRenderer& renderer) {
     world.set(placed,oldPlaced);
     world.set(wall,oldWall);
     player.inventory.hotbar.select(1);
-    player.wearTool();
+    wearTool(player);
     if(player.inventory.at(1).wear!=durability(Item::pick)-1)
         throw std::runtime_error("Creative mode wore a tool.");
 
@@ -2346,7 +2044,7 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                 const auto eye=player.eye();
                 const bool extra=player.skeleton.attack(world,eye,aim,tool) ||
                                  player.griefer.attack(world,eye,aim,tool);
-                if(extra) {play(Sound::mobHurt);player.wearTool();}
+                if(extra) {play(Sound::mobHurt);wearTool(player);}
                 else if (!player.combat.attack(world,eye,aim,tool)) {
                     if (player.swingCooldown>0 ||
                         !player.livestock.attack(world,player.eye(),player.direction(),3.25f,
@@ -2355,12 +2053,12 @@ int run(HINSTANCE instance, bool benchmark, bool interior, bool lightingLab, con
                     else {
                         player.swingCooldown=.4f;
                         play(Sound::mobHurt);
-                        player.wearTool();
+                        wearTool(player);
                     }
                 }
                 else if (player.combat.health<priorEnemyHealth) {
                     play(Sound::mobHurt);
-                    player.wearTool();
+                    wearTool(player);
                 }
                 miningCooldown = .12f;
                 if(player.swing<=0) player.swing=.26f;
