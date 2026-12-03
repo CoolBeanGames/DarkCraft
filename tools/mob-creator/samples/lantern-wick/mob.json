@@ -1,0 +1,380 @@
+{
+  "schema": "darkcraft.mob/1",
+  "id": "lantern-wick",
+  "name": "Lantern Wick",
+  "basis": {
+    "units": "block",
+    "up": "+Y",
+    "right": "+X",
+    "front": "-Z"
+  },
+  "textures": [
+    {
+      "id": "skin",
+      "path": "skin.png"
+    }
+  ],
+  "parts": [
+    {
+      "id": "body",
+      "role": "body",
+      "parent": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        0.41,
+        0
+      ],
+      "dimensions": [
+        0.58,
+        0.73,
+        0.54
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      }
+    },
+    {
+      "id": "crown",
+      "role": "head",
+      "parent": "body",
+      "transform": {
+        "translation": [
+          0,
+          0.83,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.41,
+        0.22,
+        0.41
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      }
+    },
+    {
+      "id": "wick",
+      "role": "tail",
+      "parent": "body",
+      "transform": {
+        "translation": [
+          0,
+          0.14,
+          0.14
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        -0.13,
+        0
+      ],
+      "dimensions": [
+        0.21,
+        0.28,
+        0.22
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      }
+    }
+  ],
+  "chains": [],
+  "sockets": [],
+  "primary_attack_socket": null,
+  "drops": [],
+  "drop_equipped": false,
+  "movement": {
+    "type": "hover",
+    "height": 0.63,
+    "bob_amplitude": 0.14,
+    "bob_hz": 1,
+    "wings": []
+  },
+  "gait": {
+    "cycle_seconds": 0.8,
+    "stance": 0.6,
+    "travel": [
+      0,
+      0,
+      0.7
+    ],
+    "legs": [],
+    "swings": []
+  },
+  "attack": null,
+  "collision": {
+    "radius": 0.3,
+    "height": 1
+  },
+  "visual_bounds": {
+    "min": [
+      -0.29,
+      -0.13,
+      -0.27
+    ],
+    "max": [
+      0.29,
+      0.94,
+      0.27
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DarkCraft Mob Creator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div><span class="brand">DARKCRAFT</span><h1>Mob Creator</h1></div>
+    <div class="bar">
+      <label class="sample-select"><span>Sample pack</span><select id="sample">
+        <option value="cinder-sentinel">Cinder Sentinel</option><option value="mossback">Mossback</option>
+        <option value="lantern-wick">Lantern Wick</option><option value="dusk-kite">Dusk Kite</option>
+      </select></label>
+      <button id="new">New mob</button>
+      <button id="import">Import pack</button>
+      <button id="export" class="primary">Export pack</button>
+      <input id="folder" type="file" webkitdirectory hidden>
+    </div>
+  </header>
+  <main>
+    <aside class="outline">
+      <label>Display name<input id="name" aria-label="Display name"></label>
+      <label>Mob ID<input id="mob-id" aria-label="Mob ID"></label>
+      <div class="section-title">Parts</div>
+      <div id="tree"></div>
+      <div class="bar compact"><select id="role" aria-label="New part role"></select><button id="add">Add part</button></div>
+      <label class="check"><input type="checkbox" id="flying"> Flying</label>
+      <button id="fit">Fit ground contact</button>
+      <div class="section-title">Texture files</div>
+      <div id="textures"></div>
+      <button id="add-texture">Add PNG</button>
+      <input id="texture-file" type="file" accept="image/png,.png" hidden>
+    </aside>
+    <section class="stage" aria-label="Model preview">
+      <div class="stagebar"><strong id="stage-name">Model preview</strong><span id="move-label"></span></div>
+      <canvas id="view" aria-label="Orbitable textured mob preview"></canvas>
+      <div class="stagehelp">Drag to orbit · Scroll to zoom</div>
+      <div class="controls">
+        <div id="modes" class="bar compact" role="group" aria-label="Animation"></div>
+        <div class="bar compact">
+          <label class="check"><input type="checkbox" id="bounds" checked> Collision</label>
+          <label class="check"><input type="checkbox" id="joints" checked> Joints</label>
+          <label class="check"><input type="checkbox" id="equipment" checked> Equipment</label>
+          <button id="pause">Pause</button>
+        </div>
+      </div>
+    </section>
+    <aside class="inspector">
+      <nav id="tabs" class="bar compact" aria-label="Inspector">
+        <button data-tab="part">Part</button><button data-tab="faces">Faces</button>
+        <button data-tab="sockets">Sockets</button><button data-tab="drops">Drops</button>
+        <button data-tab="rig">Rig</button>
+      </nav>
+      <div id="panel"></div>
+    </aside>
+  </main>
+  <footer id="status" role="status"></footer>
+  <script type="module" src="editor.mjs"></script>
+</body>
+</html>

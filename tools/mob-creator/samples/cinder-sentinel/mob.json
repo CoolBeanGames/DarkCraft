@@ -1,0 +1,1201 @@
+{
+  "schema": "darkcraft.mob/1",
+  "id": "cinder-sentinel",
+  "name": "Cinder Sentinel",
+  "basis": {
+    "units": "block",
+    "up": "+Y",
+    "right": "+X",
+    "front": "-Z"
+  },
+  "textures": [
+    {
+      "id": "skin",
+      "path": "skin.png"
+    },
+    {
+      "id": "insignia",
+      "path": "insignia.png"
+    }
+  ],
+  "parts": [
+    {
+      "id": "body",
+      "role": "body",
+      "parent": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        1.125,
+        0
+      ],
+      "dimensions": [
+        0.75,
+        0.8,
+        0.44
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      }
+    },
+    {
+      "id": "head",
+      "role": "head",
+      "parent": "body",
+      "transform": {
+        "translation": [
+          0,
+          1.625,
+          -0.04
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        0.08,
+        0
+      ],
+      "dimensions": [
+        0.56,
+        0.48,
+        0.49
+      ],
+      "faces": {
+        "front": {
+          "texture": "insignia",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      }
+    },
+    {
+      "id": "leg-l",
+      "role": "leg",
+      "parent": "body",
+      "transform": {
+        "translation": [
+          -0.22,
+          0.755,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        -0.18,
+        0
+      ],
+      "dimensions": [
+        0.29,
+        0.4,
+        0.32
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      },
+      "symmetry": "leg-r"
+    },
+    {
+      "id": "leg-r",
+      "role": "leg",
+      "parent": "body",
+      "transform": {
+        "translation": [
+          0.22,
+          0.755,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        -0.18,
+        0
+      ],
+      "dimensions": [
+        0.29,
+        0.4,
+        0.32
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      },
+      "symmetry": "leg-l"
+    },
+    {
+      "id": "shin-l",
+      "role": "leg",
+      "parent": "leg-l",
+      "transform": {
+        "translation": [
+          0,
+          -0.38,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        -0.19,
+        -0.03
+      ],
+      "dimensions": [
+        0.25,
+        0.37,
+        0.37
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      },
+      "symmetry": "shin-r"
+    },
+    {
+      "id": "shin-r",
+      "role": "leg",
+      "parent": "leg-r",
+      "transform": {
+        "translation": [
+          0,
+          -0.38,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        -0.19,
+        -0.03
+      ],
+      "dimensions": [
+        0.25,
+        0.37,
+        0.37
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      },
+      "symmetry": "shin-l"
+    },
+    {
+      "id": "arm-l",
+      "role": "arm",
+      "parent": "body",
+      "transform": {
+        "translation": [
+          -0.53,
+          1.4049999999999998,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        -0.24,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.59,
+        0.29
+      ],
+      "faces": {
+        "front": {
+          "texture": "insignia",
+          "rect": [
+            3,
+            0,
+            24,
+            32
+          ],
+          "rotation": 90,
+          "flip_u": true,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      },
+      "symmetry": "arm-r"
+    },
+    {
+      "id": "arm-r",
+      "role": "arm",
+      "parent": "body",
+      "transform": {
+        "translation": [
+          0.53,
+          1.4049999999999998,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        -0.24,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        0.59,
+        0.29
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": true
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      },
+      "symmetry": "arm-l"
+    },
+    {
+      "id": "glove",
+      "role": "arm",
+      "parent": "arm-r",
+      "transform": {
+        "translation": [
+          0,
+          -0.52,
+          -0.08
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        -0.06,
+        0
+      ],
+      "dimensions": [
+        0.26,
+        0.25,
+        0.24
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      }
+    }
+  ],
+  "chains": [
+    {
+      "id": "leg-l",
+      "role": "leg",
+      "parts": [
+        "leg-l",
+        "shin-l"
+      ],
+      "side": "left",
+      "foot": [
+        0,
+        -0.375,
+        -0.03
+      ]
+    },
+    {
+      "id": "leg-r",
+      "role": "leg",
+      "parts": [
+        "leg-r",
+        "shin-r"
+      ],
+      "side": "right",
+      "foot": [
+        0,
+        -0.375,
+        -0.03
+      ]
+    },
+    {
+      "id": "sword-arm",
+      "role": "arm",
+      "side": "right",
+      "parts": [
+        "arm-r",
+        "glove"
+      ]
+    }
+  ],
+  "sockets": [
+    {
+      "id": "grip",
+      "parent": "glove",
+      "transform": {
+        "translation": [
+          0,
+          -0.1,
+          -0.17
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "default_item_id": 152
+    },
+    {
+      "id": "offhand",
+      "parent": "arm-l",
+      "transform": {
+        "translation": [
+          0,
+          -0.48,
+          -0.12
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ],
+  "primary_attack_socket": "grip",
+  "drops": [
+    {
+      "item_id": 180,
+      "min_quantity": 1,
+      "max_quantity": 3,
+      "chance": 0.65
+    }
+  ],
+  "drop_equipped": false,
+  "movement": {
+    "type": "grounded",
+    "height": 0.5,
+    "bob_amplitude": 0.08,
+    "bob_hz": 1,
+    "wings": []
+  },
+  "gait": {
+    "cycle_seconds": 0.8,
+    "stance": 0.6,
+    "travel": [
+      0,
+      0,
+      0.7
+    ],
+    "legs": [
+      {
+        "chain": "leg-l",
+        "joint": "leg-l",
+        "phase": 0,
+        "stride": 0.42,
+        "stride_axis": [
+          0,
+          0,
+          1
+        ],
+        "lift": 0.16,
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "degrees": 19
+      },
+      {
+        "chain": "leg-r",
+        "joint": "leg-r",
+        "phase": 180,
+        "stride": 0.42,
+        "stride_axis": [
+          0,
+          0,
+          1
+        ],
+        "lift": 0.16,
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "degrees": 19
+      }
+    ],
+    "swings": [
+      {
+        "joint": "arm-r",
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "phase": 0,
+        "degrees": 14
+      },
+      {
+        "joint": "arm-l",
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "phase": 180,
+        "degrees": 14
+      }
+    ]
+  },
+  "attack": {
+    "joint": "arm-r",
+    "socket": "grip",
+    "axis": [
+      1,
+      0,
+      0
+    ],
+    "seconds": 0.9,
+    "peak": 0.48,
+    "from": -28,
+    "to": 104
+  },
+  "collision": {
+    "radius": 0.4,
+    "height": 1.5
+  },
+  "visual_bounds": {
+    "min": [
+      -0.67,
+      0,
+      -0.285
+    ],
+    "max": [
+      0.67,
+      1.945,
+      0.22
+    ]
+  },
+  "aim": {
+    "part": "head",
+    "position": [
+      0,
+      0.11,
+      -0.25
+    ]
+  }
+}

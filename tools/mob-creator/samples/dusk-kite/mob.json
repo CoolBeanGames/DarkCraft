@@ -1,0 +1,619 @@
+{
+  "schema": "darkcraft.mob/1",
+  "id": "dusk-kite",
+  "name": "Dusk Kite",
+  "basis": {
+    "units": "block",
+    "up": "+Y",
+    "right": "+X",
+    "front": "-Z"
+  },
+  "textures": [
+    {
+      "id": "skin",
+      "path": "skin.png"
+    }
+  ],
+  "parts": [
+    {
+      "id": "body",
+      "role": "body",
+      "parent": null,
+      "transform": {
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        0.43,
+        0
+      ],
+      "dimensions": [
+        0.44,
+        0.35,
+        0.72
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      }
+    },
+    {
+      "id": "head",
+      "role": "head",
+      "parent": "body",
+      "transform": {
+        "translation": [
+          0,
+          0.46,
+          -0.39
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.34,
+        0.34,
+        0.34
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      }
+    },
+    {
+      "id": "wing-l",
+      "role": "wing",
+      "parent": "body",
+      "transform": {
+        "translation": [
+          -0.19,
+          0.48,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        -0.39,
+        0,
+        0.06
+      ],
+      "dimensions": [
+        0.81,
+        0.12,
+        0.46
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      },
+      "symmetry": "wing-r"
+    },
+    {
+      "id": "wing-r",
+      "role": "wing",
+      "parent": "body",
+      "transform": {
+        "translation": [
+          0.19,
+          0.48,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0.39,
+        0,
+        0.06
+      ],
+      "dimensions": [
+        0.81,
+        0.12,
+        0.46
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      },
+      "symmetry": "wing-l"
+    },
+    {
+      "id": "tail",
+      "role": "tail",
+      "parent": "body",
+      "transform": {
+        "translation": [
+          0,
+          0.42,
+          0.48
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.24,
+        0.1,
+        0.46
+      ],
+      "faces": {
+        "front": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "top": {
+          "texture": "skin",
+          "rect": [
+            32,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "back": {
+          "texture": "skin",
+          "rect": [
+            64,
+            0,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "bottom": {
+          "texture": "skin",
+          "rect": [
+            0,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "left": {
+          "texture": "skin",
+          "rect": [
+            32,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        },
+        "right": {
+          "texture": "skin",
+          "rect": [
+            64,
+            32,
+            32,
+            32
+          ],
+          "rotation": 0,
+          "flip_u": false,
+          "flip_v": false
+        }
+      }
+    }
+  ],
+  "chains": [],
+  "sockets": [],
+  "primary_attack_socket": null,
+  "drops": [],
+  "drop_equipped": false,
+  "movement": {
+    "type": "flying",
+    "height": 0.88,
+    "bob_amplitude": 0.08,
+    "bob_hz": 1,
+    "wings": [
+      {
+        "part": "wing-l",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "degrees": 32,
+        "hz": 2,
+        "phase": 0
+      },
+      {
+        "part": "wing-r",
+        "axis": [
+          0,
+          0,
+          -1
+        ],
+        "degrees": 32,
+        "hz": 2,
+        "phase": 0
+      }
+    ]
+  },
+  "gait": {
+    "cycle_seconds": 0.8,
+    "stance": 0.6,
+    "travel": [
+      0,
+      0,
+      0.7
+    ],
+    "legs": [],
+    "swings": []
+  },
+  "attack": null,
+  "collision": {
+    "radius": 0.29,
+    "height": 0.68
+  },
+  "visual_bounds": {
+    "min": [
+      -0.9850000000000001,
+      0.255,
+      -0.56
+    ],
+    "max": [
+      0.9850000000000001,
+      0.63,
+      0.71
+    ]
+  }
+}
