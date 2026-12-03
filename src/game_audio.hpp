@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sound.hpp"
+
 #include <windows.h>
 #include <xaudio2.h>
 
@@ -8,9 +10,6 @@
 #include <vector>
 
 namespace darkcraft {
-enum class Sound { dirt, gravel, stone, wood, pickup, playerHurt, mobHurt, swing, toolBreak,
-                   footstep, mob, chestOpen, chestClose, furnace, drone, sheep, growl, dirtStep, grassStep, gravelStep, stoneStep, woodStep, waterStep, poof, hiss, boom, glitchStatic, count };
-
 class GameAudio {
 public:
     explicit GameAudio(const std::filesystem::path& assets);

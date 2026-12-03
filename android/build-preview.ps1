@@ -16,7 +16,9 @@ $aapt=Join-Path $tools 'aapt2.exe'
 $zipalign=Join-Path $tools 'zipalign.exe'
 $signer=Join-Path $tools 'apksigner.bat'
 $keytool=Join-Path $java 'bin/keytool.exe'
-foreach($dependency in @($platform,$aapt,$zipalign,$signer,$keytool,$ninja,(Join-Path $ndk 'build/cmake/android.toolchain.cmake'))) {
+$javac=Join-Path $java 'bin/javac.exe'
+$d8=Join-Path $tools 'd8.bat'
+foreach($dependency in @($platform,$aapt,$zipalign,$signer,$keytool,$javac,$d8,$ninja,(Join-Path $ndk 'build/cmake/android.toolchain.cmake'))) {
     if(!(Test-Path -LiteralPath $dependency)){throw "Missing Android toolchain file $dependency"}
 }
 $out=(New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
@@ -38,9 +40,19 @@ $aligned=Join-Path $out 'aligned.apk'
 $signed=Join-Path $out 'DarkCraft-Android-Preview.apk'
 Invoke-Checked $aapt @('link','-o',$unsigned,'-I',$platform,'--manifest',(Join-Path $repo 'android/AndroidManifest.xml'),
     '-A',(Join-Path $repo 'assets'))
+$javaOut=(New-Item -ItemType Directory -Force (Join-Path $out 'java')).FullName
+$javaSource=Join-Path $repo 'android/src/com/coolbeangames/darkcraft/WorldPickerActivity.java'
+Invoke-Checked $javac @('--release','8','-encoding','UTF-8','-cp',$platform,'-d',$javaOut,$javaSource)
+$javaClass=Join-Path $javaOut 'com/coolbeangames/darkcraft/WorldPickerActivity.class'
+$previousJava=$env:JAVA_HOME
+try {
+    $env:JAVA_HOME=$java
+    Invoke-Checked $d8 @('--min-api','26','--lib',$platform,'--output',$javaOut,$javaClass)
+} finally {$env:JAVA_HOME=$previousJava}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::Open($unsigned,[IO.Compression.ZipArchiveMode]::Update)
 try {
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $javaOut 'classes.dex'),'classes.dex')
     foreach($abi in $architectures) {
         $library=Join-Path $out "$abi/libdarkcraft.so"
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$library,"lib/$abi/libdarkcraft.so",
