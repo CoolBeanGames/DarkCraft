@@ -152,3 +152,7 @@ F9 toggles a session-local effect. src/glitch.cpp owns the framebuffer copy, rol
 F9 hard bursts now move wider bands, copy displaced tiles from elsewhere in the same frame, and add larger channel offsets and dropouts. The external mob editor handoff is in docs/MOB_CREATOR_AGENT_PROMPT.md. It defines authoring and runtime export conventions for textured parts, sockets, grounded gaits and catalog IDs without changing the current mob renderer.
 
 The F9 toggle also controls a separate XAudio2 loop using assets/audio/glitch-static.wav. The loop mixes quiet noise and short bursts and is released when F9 turns the effect off. It is independent of the night drone. The standalone static block editor handoff is in docs/BLOCK_BUILDER_AGENT_PROMPT.md and uses the existing prefab builder as a starting point.
+
+## Android platform boundaries
+
+src/player.hpp, src/player_checkpoint.cpp and src/world_actions.* own reusable player state, save format, and block action rules. Windows passes render, audio, station and sleep hooks into those actions. Android uses the same rules from the NativeActivity host. Its Java world picker owns app-private world metadata and passes the selected world ID and seed by intent. docs/ANDROID_PORT.md tracks remaining integration and device verification.

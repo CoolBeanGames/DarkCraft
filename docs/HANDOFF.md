@@ -27,3 +27,7 @@ The newest test executable is out/glitch-preview/Release/DarkCraft.exe. F9 toggl
 The separate editor agent can start with docs/MOB_CREATOR_AGENT_PROMPT.md. The current Windows test executable remains at out/glitch-preview/Release/DarkCraft.exe and now includes the stronger F9 effect. Evidence is in dev/reports/glitch-extreme/REPORT.md.
 
 F9 now includes a static loop. The updated build is in out/glitch-preview/Release. See dev/reports/glitch-static/REPORT.md. The block-builder agent handoff is in docs/BLOCK_BUILDER_AGENT_PROMPT.md.
+
+## Android port checkpoint
+
+The Windows baseline d8f1147 remains on codex/first-playable. The separate codex/android-parity branch adds an Android preview and retains the old Windows executable. Player movement, checkpoint format and block actions are shared. The APK has a native Android world picker and a colored terrain viewport. See docs/ANDROID_PORT.md for build instructions and outstanding parity work. The emulator remained offline, so Android runtime and controller input are unverified. The new Windows build passed all test suites and gameplay smoke scenarios.
